@@ -1,10 +1,9 @@
 """SQLite storage with an explicit scope for exactly one household."""
 
-import re
 import sqlite3
 from datetime import datetime
 
-from settings import ZONE
+from elay_home.settings import ZONE, validate
 
 
 def today():
@@ -61,20 +60,39 @@ def bind(db, chat, topic, members, bot, *, approved_extension=False, start_offse
             put(db, key, value)
 
 
-def entries(db, kind="buy"):
-    return db.execute(
-        "SELECT id,label,created FROM entries WHERE kind=? AND done=0 ORDER BY id DESC", (kind,)
-    ).fetchall()
+def open_household(folder, cfg, username):
+    validate(cfg, True)
+    if cfg.get("bot_username", username).lower() != username.lower():
+        raise ValueError("Wrong bot for the paired household")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    db = connect(folder / "home.sqlite")
+    try:
+        members = cfg["member_ids"]
+        previous = get(db, "family")
+        extension = bool(previous and previous != " ".join(map(str, members)))
+        bind(
+            db,
+            cfg["chat_id"],
+            cfg["topic_id"],
+            members,
+            username,
+            approved_extension=extension,
+            start_offset=cfg.get("start_offset", 0),
+            labels=cfg["labels"],
+        )
+        return db
+    except Exception:
+        db.close()
+        raise
 
 
-def change(db, kind, value):
-    if kind != "buy":
-        raise ValueError("Unsupported list")
-    used = {s.casefold() for _, s, _ in entries(db)}
-    for item in re.split(r";|(?<!\d),|,(?!\d)", value):
-        label = " ".join(item.split())
-        if label and label.casefold() not in used:
-            db.execute(
-                "INSERT INTO entries(kind,label,created) VALUES(?,?,?)", (kind, label, str(today()))
-            )
-            used.add(label.casefold())
+def delete_state(db, key):
+    db.execute("DELETE FROM state WHERE key=?", (key,))
+
+
+def purge_drafts(db, now):
+    # Draft contents are temporary even if the user left the flow.
+    db.execute(
+        "DELETE FROM state WHERE key LIKE 'draft:%' AND CAST(substr(value,1,10) AS INTEGER)<=?",
+        (now,),
+    )

@@ -1,9 +1,6 @@
 """Annual gift reminders. Only store a name, day and month for a birthday."""
 
-from datetime import date, datetime
-
-import telegram_ui
-from settings import ZONE
+from datetime import date
 
 
 def init(db):
@@ -52,10 +49,9 @@ def bought(db, number, day):
     return False
 
 
-def notify(db, api, group, thread, allowed, now=None):
-    now = now or datetime.now(ZONE)
-    if not 8 <= now.hour < 21 or not thread:
-        return
+def due(db, now):
+    if not 8 <= now.hour < 21:
+        return []
     pending = []
     for i, name, target in birthday_rows(db, now.date()):
         left = (target - now.date()).days
@@ -66,23 +62,12 @@ def notify(db, api, group, thread, allowed, now=None):
         ).fetchone()
         stage = target.year * 10 + sum(left <= threshold for threshold in (14, 7, 3))
         if bought_year != target.year and (reminded or 0) < stage:
-            pending.append((stage, i, f"#{i} · {name} · {target:%d %b}"))
-    if not pending or not telegram_ui.members_ok(api, group, allowed):
-        return
-    batch = pending[:12]
-    text = (
-        "Gift reminder\n"
-        + "\n".join(p[2] for p in batch)
-        + f"\nAlready have it? Send Gift {batch[0][1]} bought."
+            pending.append((stage, i, name, target))
+
+    return pending[:12]
+
+
+def mark_reminded(db, rows):
+    db.executemany(
+        "UPDATE gifts SET reminded=? WHERE id=?", [(stage, i) for stage, i, _, _ in rows]
     )
-    api(
-        "sendMessage",
-        chat_id=group,
-        message_thread_id=thread,
-        text=text,
-        link_preview_options={"is_disabled": True},
-    )
-    with db:
-        db.executemany(
-            "UPDATE gifts SET reminded=? WHERE id=?", [(stage, i) for stage, i, _ in batch]
-        )

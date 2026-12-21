@@ -8,9 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import bot
-import setup_home as setup
-import storage
+from elay_home import demo, setup, storage
+from elay_home.household import shopping
 
 
 class SetupTest(unittest.TestCase):
@@ -84,8 +83,8 @@ class SetupTest(unittest.TestCase):
 
     def test_invite_requires_original_group_and_local_consent(self):
         cfg = self.launch()
-        db = bot.open_household(self.folder, cfg, "DemoBot")
-        storage.change(db, "buy", "rice")
+        db = storage.open_household(self.folder, cfg, "DemoBot")
+        shopping.add_items(db, "rice")
         db.commit()
         db.close()
         self.updates = [
@@ -104,17 +103,19 @@ class SetupTest(unittest.TestCase):
         new = json.loads((self.folder / "settings.json").read_text())
         self.assertEqual(new["member_ids"], [1, 2, 3])
         self.assertEqual(new["labels"], ["Robin", "Sam", "Jay"])
-        db = bot.open_household(self.folder, new, "DemoBot")
+        db = storage.open_household(self.folder, new, "DemoBot")
         self.assertEqual(storage.get(db, "family"), "1 2 3")
         self.assertEqual(storage.get(db, "offset"), "5")
-        self.assertEqual(storage.entries(db)[0][1], "rice")
+        self.assertEqual(shopping.entries(db)[0][1], "rice")
         db.close()
         with self.assertRaises(ValueError):
-            bot.open_household(self.folder, dict(new, member_ids=[2, 1, 3]), "DemoBot")
+            storage.open_household(self.folder, dict(new, member_ids=[2, 1, 3]), "DemoBot")
         with self.assertRaises(ValueError):
-            bot.open_household(self.folder, dict(new, labels=["Jay", "Robin", "Sam"]), "DemoBot")
+            storage.open_household(
+                self.folder, dict(new, labels=["Jay", "Robin", "Sam"]), "DemoBot"
+            )
         with self.assertRaises(ValueError):
-            bot.open_household(self.folder, cfg, "DemoBot")
+            storage.open_household(self.folder, cfg, "DemoBot")
 
     def test_lock(self):
         with (
@@ -128,16 +129,16 @@ class SetupTest(unittest.TestCase):
         cfg = self.launch()
         self.assertEqual(cfg["member_ids"], [1, 2])
         self.assertEqual(stat.S_IMODE((self.folder / "settings.json").stat().st_mode), 0o600)
-        db = bot.open_household(self.folder, cfg, "DemoBot")
+        db = storage.open_household(self.folder, cfg, "DemoBot")
         self.assertEqual(storage.get(db, "offset"), "3")
         with db:
             storage.put(db, "offset", 42)
         db.close()
-        db = bot.open_household(self.folder, cfg, "DemoBot")
+        db = storage.open_household(self.folder, cfg, "DemoBot")
         self.assertEqual(storage.get(db, "offset"), "42")
         db.close()
         with self.assertRaises(ValueError):
-            bot.open_household(self.folder, cfg, "DifferentBot")
+            storage.open_household(self.folder, cfg, "DifferentBot")
         with self.assertRaises(SystemExit):
             self.launch()
 
@@ -197,8 +198,8 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(json.loads((self.folder / "settings.json").read_text()), cfg)
 
     def test_docs_examples_offline(self):
-        with patch("bot.transport", side_effect=AssertionError):
-            cards = list(bot.example_cards())
+        with patch("elay_home.telegram.api.transport", side_effect=AssertionError):
+            cards = list(demo.example_cards())
         self.assertGreaterEqual(len(cards), 10)
         for example, (answer, _) in cards:
             self.assertIn(example["contains"], answer)

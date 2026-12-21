@@ -1,31 +1,22 @@
 """Public English examples, group boundaries and offline interaction."""
 
 import io
-import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
-import bot
-import english
-import gifts
-import storage
-import tasks
-import test_home
-from settings import ZONE
+from elay_home import demo, storage
+from elay_home.chat import cards
+from elay_home.household import shopping, tasks
+from elay_home.settings import ZONE
+from elay_home.telegram import reminders
+from tests.support import HouseholdTestCase
 
 
-class EnglishTest(unittest.TestCase):
-    api = test_home.HomeTest.api
-    send = test_home.HomeTest.send
-    tap = test_home.HomeTest.tap
-
-    def setUp(self):
-        test_home.HomeTest.setUp(self)
-
+class EnglishTest(HouseholdTestCase):
     def household(self, labels):
-        saved = english.NAMES[:]
-        self.addCleanup(english.NAMES.__setitem__, slice(None), saved)
-        english.NAMES[:] = labels
+        saved = cards.NAMES[:]
+        self.addCleanup(cards.NAMES.__setitem__, slice(None), saved)
+        cards.NAMES[:] = labels
         with self.db:
             storage.put(self.db, "family", " ".join(str(i + 1) for i in range(len(labels))))
         self.count = len(labels) + 1
@@ -105,18 +96,18 @@ class EnglishTest(unittest.TestCase):
         self.assertNotIn("bread", self.last["text"])
         self.send("Basket")
         self.tap("Mon")
-        self.assertTrue(len(storage.entries(self.db)) == 1)
+        self.assertTrue(len(shopping.entries(self.db)) == 1)
         self.tap("Add to shopping list")
-        self.assertIn("rice", self.send("Shopping list") + english.shopping(self.db, 2)[0])
+        self.assertIn("rice", self.send("Shopping list") + cards.shopping(self.db, 2)[0])
         self.assertNotRegex(self.send("Basket"), "[\u0400-\u04ff]")
-        self.assertTrue(len(storage.entries(self.db)) > 1)
+        self.assertTrue(len(shopping.entries(self.db)) > 1)
 
     def test_budget_and_duplicate_update(self):
         self.send("Expense cafe 350", message_id=14)
         self.tap("Change category")
         self.tap("Groceries")
         self.assertIn("Already recorded", self.send("Expense cafe 350", message_id=14))
-        with patch.dict(english.LIMITS, {"Groceries": 375}):
+        with patch.dict(cards.LIMITS, {"Groceries": 375}):
             self.assertIn("Groceries · 350 RUB / 375 RUB · near limit", self.send("Summary"))
         self.send("Undo expense 1")
         self.assertNotIn("350", self.send("Summary"))
@@ -126,10 +117,10 @@ class EnglishTest(unittest.TestCase):
         upcoming = now + timedelta(days=7)
         self.send(f"Birthday Alex {upcoming:%d.%m}")
         self.send("Task today 10:00 Wash towels")
-        tasks.notify(self.db, self.api, -1, 7, {"1", "2"}, now)
+        reminders.notify_tasks(self.db, self.api, -1, 7, {"1", "2"}, now)
         self.assertIn("Reminder", self.last["text"])
-        self.assertNotRegex(english.digest(self.db)[0], "[\u0400-\u04ff]")
-        gifts.notify(self.db, self.api, -1, 7, {"1", "2"}, now)
+        self.assertNotRegex(cards.digest(self.db)[0], "[\u0400-\u04ff]")
+        reminders.notify_gifts(self.db, self.api, -1, 7, {"1", "2"}, now)
         self.assertIn("Gift reminder", self.last["text"])
         self.assertNotRegex(self.last["text"], "[\u0400-\u04ff]")
         self.send("Gift 1 bought")
@@ -138,13 +129,13 @@ class EnglishTest(unittest.TestCase):
     def test_playground(self):
         stream = io.StringIO()
         with (
-            patch("bot.transport", side_effect=AssertionError),
+            patch("elay_home.telegram.api.transport", side_effect=AssertionError),
             patch("sys.stdout", stream),
             patch(
                 "builtins.input", side_effect=["Rotate 09:00 Water plants", "1", "/switch", "/quit"]
             ),
         ):
-            bot.playground()
+            demo.playground()
         self.assertIn("Next turn · Sam", stream.getvalue())
         self.assertNotRegex(stream.getvalue(), "[\u0400-\u04ff]")
 
@@ -166,4 +157,4 @@ class EnglishTest(unittest.TestCase):
             self.tap("✓ Done #1")
             self.assertIsNone(self.send("Buy milk"))
         self.assertTrue(tasks.opened(self.db))
-        self.assertFalse(storage.entries(self.db))
+        self.assertFalse(shopping.entries(self.db))

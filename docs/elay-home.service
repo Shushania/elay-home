@@ -5,7 +5,7 @@ ConditionPathExists=%h/.elay-home/settings.json
 [Service]
 Type=simple
 WorkingDirectory=%h/elay-home
-ExecStart=%h/elay-home/.venv/bin/python -B -u bot.py --live
+ExecStart=%h/elay-home/.venv/bin/python -B -u -m elay_home --live
 UMask=0077
 Restart=on-failure
 RestartSec=20

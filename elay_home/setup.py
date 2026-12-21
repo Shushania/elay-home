@@ -9,10 +9,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from bot import transport
-from expenses import EDITABLE
-from settings import CFG, DATA, exclusive, validate
-from telegram_ui import members_ok
+from elay_home.household.expenses import EDITABLE
+from elay_home.settings import CFG, DATA, exclusive, validate
+from elay_home.storage import open_household
+from elay_home.telegram.access import members_ok
+from elay_home.telegram.api import transport
 
 
 def local_zone():
@@ -179,8 +180,6 @@ def invite(ask=input):
     cfg = validate(json.loads(raw), True)
     prior = cfg["member_ids"].copy()
     if (DATA / "home.sqlite").exists():
-        from bot import open_household
-
         db = open_household(DATA, cfg, cfg["bot_username"])
         db.close()
     print("Stop other pollers. Only invite trusted people. They can see all shared records.")

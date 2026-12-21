@@ -1,0 +1,44 @@
+# How Elay Home works
+
+One Python process serves one household. Its two entry points use the same commands and the same SQLite operations. The offline demo creates a fresh database in memory. The live bot opens the paired household on disk and polls Telegram.
+
+```mermaid
+flowchart TD
+    TG[Telegram topic] --> Guard[Check group, topic, member and button]
+    Guard --> Router[Chat commands]
+    Demo[Offline demo] --> Router
+    Router --> Home[Household rules]
+    Home --> DB[(SQLite)]
+    Router --> Cards[Text and buttons]
+    Cards --> Demo
+    Cards --> TG
+    Timer[Reminder check] --> Home
+    Timer --> Check[Verify membership before delivery]
+    Check --> TG
+```
+
+## Where to make a change
+
+| Goal | Start here | Check |
+| --- | --- | --- |
+| Add a command or button | [Command routing](../elay_home/chat/commands.py) and [cards](../elay_home/chat/cards.py) | [Conversation tests](../tests/test_english.py) |
+| Change the next person's turn | [Tasks](../elay_home/household/tasks.py) | [Repeated clicks and delivery](../tests/test_delivery.py) |
+| Change a category or a pack size | [Expenses](../elay_home/household/expenses.py) or [basket](../elay_home/household/basket.py) | [Offline examples](../examples/scenarios.json) |
+| Add an invitation step | [Local setup](../elay_home/setup.py) and [household binding](../elay_home/storage.py) | [Setup tests](../tests/test_setup.py) |
+| Change access checks | [Topic and membership checks](../elay_home/telegram/access.py) and [dispatch](../elay_home/telegram/dispatch.py) | [Isolation tests](../tests/test_home.py) |
+
+## What happens if two people tap Done?
+
+Text and button commands both call the same completion function. Each turn has its own ID. The update closes an open row only when its ID matches and its previous status is open. If nothing changed, the function exits. For a rotating chore, the winner of that update creates tomorrow's turn for the next person. An old button still points to the closed ID.
+
+Member order matters. New invitations append to the existing order. Reordering it would change who owns an existing turn. [Storage](../elay_home/storage.py) rejects that change.
+
+## What happens after a lost connection?
+
+The polling loop stores its offset in the same SQLite transaction as the update. A chat ID and message ID identify each expense. Replaying a message cannot create a second expense, but sending the same words again in a new message can.
+
+[Reminders](../elay_home/telegram/reminders.py) check group membership before delivery and mark a reminder sent only after Telegram accepts the send. SQLite and the Telegram API cannot commit together. A lost acknowledgement can cause a repeat notification. The tests exercise failures using a [fake Telegram transport](../tests/support.py).
+
+## Boundaries for contributors
+
+Keep Telegram requests and credentials out of household rules. Keep SQL out of the chat interface. Call the shared commands from both the demo and the live dispatcher. Run `sh start.sh check` and `sh start.sh demo` before changing the examples. See the [security notes](../SECURITY.md) for what a private group can and cannot protect.

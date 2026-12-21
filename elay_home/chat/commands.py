@@ -1,0 +1,264 @@
+"""Route validated text and button actions to the same household operations."""
+
+import re
+from datetime import date, datetime, timedelta
+
+from elay_home.chat import drafts
+from elay_home.chat.cards import (
+    CATEGORIES,
+    DAYS,
+    HELP,
+    HOME,
+    LUNCHES,
+    assignment,
+    basket_card,
+    calendar,
+    card,
+    money,
+    shopping,
+    task_list,
+    totals,
+)
+from elay_home.chat.drafts import markup
+from elay_home.household import basket, expenses, gifts, tasks
+from elay_home.household.shopping import add_items, bought, bought_by_name
+from elay_home.settings import NAMES, ZONE
+from elay_home.storage import get, today
+
+
+def new_task(db, uid, text, stamp):
+    now = datetime.now(ZONE)
+    sent = datetime.fromtimestamp(stamp, ZONE).date()
+    rotate = text.lower().startswith("rotate ")
+    if rotate:
+        if len(NAMES) == 1:
+            return card(
+                "Invite a second member to rotate chores, or use Task me daily 18:00 Do dishes."
+            )
+        text = "Task me daily " + text[7:]
+    users = {
+        "me": tasks.who(db, uid),
+        "shared": "all",
+        **{n.casefold(): p for p, n in tasks.owners().items()},
+    }
+    pattern = r"task (?:(\w+) )?(today|tomorrow|daily|[0-9]{4}-[0-9]{2}-[0-9]{2}) (?:([01][0-9]|2[0-3]):([0-5][0-9]) )?(.{1,120})"
+    m = re.fullmatch(pattern, text, re.IGNORECASE)
+    if not m or (m[1] and m[1].casefold() not in users) or re.match(r"[0-9]+:", m[5]):
+        return card("Try Task tomorrow 11:00 Collect parcel or Rotate 18:00 Do dishes.")
+    owner = users[m[1].casefold()] if m[1] else "all"
+    clock = f"{m[3] or '09'}:{m[4] or '00'}"
+    label = m[5]
+    day = m[2].lower()
+    daily = day == "daily"
+    end = None
+    try:
+        if daily:
+            start = now.date() + timedelta(days=int(clock <= now.strftime("%H:%M")))
+            if " until " in label.lower():
+                label, limit = re.split(" until ", label, flags=re.IGNORECASE, maxsplit=1)
+                end = str(date.fromisoformat(limit))
+                if end < str(start):
+                    raise ValueError()
+        elif day in ("today", "tomorrow"):
+            start = sent + timedelta(days=int(day == "tomorrow"))
+        else:
+            start = date.fromisoformat(day)
+        if start < now.date() or not label.strip():
+            raise ValueError()
+    except ValueError:
+        return card("Check the date. Use YYYY-MM-DD and a future reminder time.")
+    number = tasks.save(
+        db, label, tasks.ROTATE if rotate else int(daily), str(start), clock, end, owner
+    )
+    new = [r for r in tasks.opened(db) if r[0] == number]
+    if not new:
+        return card("That task is already open.", [[("All tasks", "tasks")]])
+    return task_list(db, uid, selected=new)
+
+
+def finish(db, i, stop=False):
+    row, nxt = tasks.close_task(db, i, today(), stop)
+    if not row:
+        return card("Already closed or missing.")
+    msg = f"Stopped #{i}." if stop else f"Done #{i} · {row[1]}"
+    if nxt:
+        number, other = nxt
+        msg += f"\nNext turn · {tasks.owners()[other]} tomorrow at {row[4]} (#{number}). Send Stop {number} to end."
+    return card(msg, [[("All tasks", "tasks")]])
+
+
+def expense(db, msg, text):
+    payer = NAMES[get(db, "family").split().index(str(msg["from"]["id"]))]
+    reference = f"{msg['chat']['id']}:{msg['message_id']}"
+    i = expenses.record(db, text, sent_at=msg["date"], reference=reference, payer=payer)
+    if not i:
+        return card(
+            "Already recorded." if i == 0 else "Try Expense cafe 350 or Expense 07.06 taxi 200."
+        )
+    title, cents, cat = expenses.details(db, i)
+    return card(
+        f"Recorded #{i} · {title}\n{money(cents)} · {cat}",
+        [[("Change category", "category:" + str(i))], [("Summary", "summary")]],
+    )
+
+
+def button(db, uid, code):
+    if code == "home":
+        return "🐈‍⬛ Elay · What can I help with?", markup(HOME)
+    if code == "help":
+        return card(HELP)
+    nav = re.fullmatch(r"(tasks|mine|shopping|expenses|summary)(?::([0-9]+))?", code)
+    if nav:
+        view = nav[1]
+        number = int(nav[2] or 1)
+        if view == "shopping":
+            return shopping(db, number)
+        if view in ("expenses", "summary"):
+            return totals(db, number, view == "expenses")
+        return task_list(db, uid, view, number)
+    if code == "birthdays":
+        return calendar(db)
+    if code == "meals":
+        return card(
+            "Weekly lunches\n" + "\n".join(f"{d} · {meal}" for d, meal in zip(DAYS, LUNCHES)),
+            [[("Grocery basket", "basket")]],
+        )
+    if code == "basket":
+        return basket_card(db, uid, {"guests": [], "week": str(basket.monday(today()))}, "start")
+    if code in ("new", "buy", "expense"):
+        hints = {
+            "new": "Reply with the task and schedule, e.g. tomorrow 11:00 Water plants or me daily 09:00 Check mail.",
+            "buy": "Reply with the items, e.g. milk, bread.",
+            "expense": "Reply with the purchase and amount in RUB, e.g. cafe 350.",
+        }
+        return drafts.step(db, uid, {}, "input-" + code, hints[code])
+    m = re.fullmatch(r"(category|assign|bought|done):([0-9]+)", code)
+    if m:
+        i = int(m[2])
+        if m[1] == "done":
+            return finish(db, i)
+        if m[1] == "bought":
+            bought(db, i)
+            return shopping(db)
+        if m[1] == "assign":
+            return assignment(db, uid, i)
+        old = expenses.details(db, i)
+        if not old:
+            return card("No active expense with this number.")
+        choices = [(name, str(j)) for j, name in enumerate(CATEGORIES) if name != old[2]]
+        return drafts.step(
+            db,
+            uid,
+            {"number": i, "previous": old[2]},
+            "category",
+            f"Change category #{i} · {old[2]}",
+            [choices[j : j + 2] for j in range(0, len(choices), 2)],
+        )
+    if code.startswith("w:"):
+        _, token, value = code.split(":", 2)
+        draft = drafts.load(db, uid)
+        if not draft or draft["token"] != token:
+            return "Open your own menu. This draft is expired or belongs to someone else."
+        if value == "stop":
+            drafts.discard(db, uid)
+            return card("Cancelled.")
+        if draft["stage"] == "cart":
+            return basket_card(db, uid, draft, value)
+        if draft["stage"] == "assign" and value.startswith("more:"):
+            return assignment(db, uid, draft["number"], int(value.split(":")[1]))
+        if draft["stage"] not in ("assign", "category"):
+            return card("Use Reply on the current prompt.")
+        drafts.discard(db, uid)
+        i = draft["number"]
+        if draft["stage"] == "assign" and value in tasks.owners():
+            if not tasks.assign(db, i, value):
+                return card("Task changed. Refresh your list.")
+            return task_list(db, uid)
+        if draft["stage"] == "category" and value in map(str, range(len(CATEGORIES))):
+            dest = expenses.EDITABLE[int(value)]
+            result = expenses.change_category(db, i, dest, draft["previous"])
+            if result:
+                return card(f"Expense #{i} · {dest}", [[("Summary", "summary")]])
+            return card("Expense changed. Refresh your list.")
+    return card("Open the menu to try again.")
+
+
+def handle(db, msg):
+    """Route a pre-authorized message. No network calls."""
+    text = msg["text"].strip()
+    if not text or len(text) > 2500:
+        return "Send 1 to 2500 characters.", {}
+    if text.startswith("/"):
+        head, _, rest = text.partition(" ")
+        cmd, _, tag = head.lower().partition("@")
+        if tag and tag != get(db, "botname"):
+            return None
+        text = rest.strip() if cmd == "/do" else cmd
+
+    uid = msg["from"]["id"]
+    text = " ".join(text.split())
+    reply = msg.get("reply_to_message") or {}
+    draft = drafts.load(db, uid)
+    if (
+        reply
+        and draft
+        and draft["stage"].startswith("input-")
+        and reply.get("from", {}).get("is_bot")
+        and reply["from"].get("username", "").lower() == get(db, "botname")
+        and reply.get("message_thread_id") == msg["message_thread_id"]
+        and draft.get("prompt") == reply.get("message_id")
+    ):
+        prefix = {"input-new": "Task ", "input-buy": "Buy ", "input-expense": "Expense "}[
+            draft["stage"]
+        ]
+        text = prefix + text
+        drafts.discard(db, uid)
+    low = text.casefold()
+    code = {
+        "/menu": "home",
+        "/start": "home",
+        "menu": "home",
+        "/help": "help",
+        "help": "help",
+        "tasks": "tasks",
+        "my tasks": "mine",
+        "shopping list": "shopping",
+        "summary": "summary",
+        "expenses": "expenses",
+        "meals": "meals",
+        "basket": "basket",
+        "birthdays": "birthdays",
+    }.get(low)
+    if code:
+        return button(db, uid, code)
+    if low.startswith(("task ", "rotate ")) and "?" not in text:
+        return new_task(db, uid, text, msg["date"])
+    m = re.fullmatch(r"(done|stop|undo expense|assign) #?([0-9]{1,9})", low)
+    if m:
+        i = int(m[2])
+        if m[1] == "assign":
+            return button(db, uid, f"assign:{i}")
+        if m[1] == "undo expense":
+            changed = expenses.cancel(db, i)
+            return card("Expense removed." if changed else "No active expense with this number.")
+        return finish(db, i, m[1] == "stop")
+    m = re.fullmatch(r"(buy|bought) ([^?]{1,400})", text, re.IGNORECASE)
+    if m:
+        if m[1].lower() == "buy":
+            add_items(db, m[2])
+        else:
+            bought_by_name(db, m[2])
+        return shopping(db)
+    if low.startswith("expense "):
+        return expense(db, msg, text[8:])
+    b = re.fullmatch(r"birthday ([^?]{1,60}) ([0-9]{1,2})\.([0-9]{1,2})", text, re.IGNORECASE)
+    if b:
+        if not gifts.add(db, b[1], int(b[2]), int(b[3]), today()):
+            return card("Check the day.month and any previous date saved for this person.")
+        return calendar(db)
+    m = re.fullmatch(r"gift #?([0-9]{1,9}) bought", low)
+    if m:
+        if gifts.bought(db, int(m[1]), today()):
+            return card("Gift marked as bought. The birthday stays on the calendar.")
+        return card("No matching gift due this year.")
+    return card("Try the examples under How to use.", [[("How to use", "help")]])

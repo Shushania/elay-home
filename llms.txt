@@ -6,14 +6,20 @@
 
 - [README](README.md) — offline demo, BotFather, local onboarding and examples.
 - [Security](SECURITY.md) — group checks, credential handling, storage and limitations.
-- [Executable examples](examples.json) — ordered English commands, synthetic sender numbers and response checks.
+- [Executable examples](examples/scenarios.json) — ordered English commands, synthetic sender numbers and response checks.
 - [Contributor guide](AGENTS.md) — code map and offline checks.
 - [License](LICENSE) — MIT.
+
+## Design and verification
+
+- [Architecture](docs/architecture.md) — request handling, replay and reminder delivery.
+- [Delivery tests](tests/test_delivery.py) — repeated updates and notification failures.
+- [Configuration example](examples/settings.example.json) — synthetic defaults.
 
 ## Optional
 
 - [Host and development tools](docs/maintainers.md)
-- [Telegram routing](bot.py)
-- [English handlers](english.py)
-- [Assignment and rotation](tasks.py)
-- [First-run setup](setup_home.py)
+- [Telegram routing](elay_home/telegram/dispatch.py)
+- [English handlers](elay_home/chat/commands.py)
+- [Assignment and rotation](elay_home/household/tasks.py)
+- [First-run setup](elay_home/setup.py)

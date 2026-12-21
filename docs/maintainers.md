@@ -13,6 +13,8 @@ systemctl --user enable --now elay-home
 systemctl --user is-active elay-home
 ```
 
+**Upgrading from the single-folder release?** Stop the existing service and copy the updated unit again. It now launches `python -m elay_home --live`. Run `systemctl --user daemon-reload` and `systemctl --user restart elay-home`. Keep your existing `~/.elay-home/` directory and settings. Do not pair a second time.
+
 The user manager must remain active. Depending on the server it may stop at logout. Confirm it runs after reconnecting. Use `systemctl --user stop elay-home` to stop. After upgrading, refresh the environment with `.venv/bin/python -m pip install -r requirements.txt` before restarting. The sample unit is optional. No service is installed by the launcher.
 
 ## Before publishing
@@ -24,7 +26,7 @@ The user manager must remain active. Depending on the server it may stop at logo
 ```sh
 ruff check .
 ruff format --check --line-length 100 .
-bandit -q *.py
+bandit -q -r elay_home
 detect-secrets scan --no-verify
 pip-audit --disable-pip --no-deps -r requirements.txt
 ```

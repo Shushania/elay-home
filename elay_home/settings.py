@@ -7,11 +7,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DATA = Path.home() / ".elay-home"
 CONFIG = DATA / "settings.json"
 LIVE = "--live" in sys.argv
-SOURCE = CONFIG if LIVE else ROOT / "settings.example.json"
+SOURCE = CONFIG if LIVE else ROOT / "examples" / "settings.example.json"
 
 
 def validate(cfg, live):
@@ -67,7 +67,7 @@ def validate(cfg, live):
 try:
     CFG = validate(json.loads(SOURCE.read_text(encoding="utf-8")), LIVE)
 except (OSError, KeyError, TypeError, ValueError):
-    sys.exit("Check settings.json and the time zone. See settings.example.json.")
+    sys.exit("Check settings.json and the time zone. See examples/settings.example.json.")
 NAMES = CFG["labels"]
 ZONE = ZoneInfo(CFG["timezone"])
 LIMITS = CFG["monthly_limits_rub"]

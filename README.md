@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/elay.png" width="146" alt="Elay, a black cat with a key and a household notebook">
+  <img src="docs/elay.png" width="112" alt="Elay, a black cat with a key and a household notebook">
 </p>
 
 <h1 align="center">Elay Home</h1>
 <p align="center"><strong>A self-hosted Telegram bot for families and housemates.</strong><br>
 Take turns doing chores, share a grocery list and track spending in one private Telegram topic.</p>
 
-<p align="center"><a href="#try-it-offline">Try it offline</a> · <a href="#set-up-telegram">Set up Telegram</a> · <a href="SECURITY.md">Privacy</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="#try-it-offline">Try it offline</a> · <a href="#set-up-telegram">Set up Telegram</a> · <a href="docs/architecture.md">Architecture</a> · <a href="SECURITY.md">Privacy</a> · <a href="LICENSE">MIT</a></p>
 
 **Who does the dishes tonight?** Send `Rotate 18:00 Do the dishes`. Elay reminds the first person until they tap **Done**. Tomorrow is the next person's turn. Tap the old button again and the turn stays put.
 
@@ -14,7 +14,13 @@ Take turns doing chores, share a grocery list and track spending in one private 
 
 *These examples use the bot's real responses and buttons in an illustrated layout with fictional data.*
 
-**For everyday use you create your own bot in [Telegram's BotFather](https://t.me/BotFather).** Start on your own or invite your household. Everyone uses Telegram. One person runs the Python process on a computer or server. It uses SQLite and outbound polling. You can try it without a bot or an account first.
+**Try it in your terminal without an account.** For everyday use, create a bot in [Telegram's BotFather](https://t.me/BotFather). One person runs Elay on a computer or server. Everyone else just uses Telegram.
+
+| Offline demo | Your household |
+| --- | --- |
+| Python 3.10+ and the standard library | One Python process and one private Telegram topic |
+| Fictional people and an in-memory database | Invited members and a local SQLite file |
+| No token or network connection | Outbound polling, no public server port |
 
 ## Try it offline
 
@@ -84,12 +90,24 @@ Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft
 
 Household records and settings live under `~/.elay-home/`. They are unencrypted. Messages also live in Telegram. Read [the security boundaries](SECURITY.md) before entering personal data. This is an early self-hosted release with simulated Telegram tests. Use a dedicated test group for your first run.
 
+## Explore the code
+
+| Folder | What lives there |
+| --- | --- |
+| [Household](elay_home/household/) | Chores, turn order, shopping, meals, birthdays and expenses |
+| [Chat](elay_home/chat/) | English commands, interactive cards and drafts |
+| [Telegram](elay_home/telegram/) | Access checks, message delivery and reminders |
+| [Examples](examples/) | A fictional household and executable conversations |
+| [Tests](tests/) | Offline tests, including replayed updates and failed sends |
+
+[Follow a tap on Done through the code](docs/architecture.md) or run `sh start.sh check` locally.
+
 ## Small by design
 
 - Commands, reminders and arithmetic run in Python and SQLite. The bot makes zero model calls. No AI account, model keys or usage analytics are required.
 - [uv](https://github.com/astral-sh/uv) speeds up dependency installation when already available. The launcher falls back to pip. Both use the same pinned versions.
 - [RTK](https://github.com/rtk-ai/rtk) shortens test output when installed. `sh start.sh check` uses it only for that command, with telemetry disabled. The fallback runs Python's test suite directly. [Ruff](https://docs.astral.sh/ruff/) handles formatting and lint checks during development.
-- [Developer notes](docs/maintainers.md) cover the safety checks and optional tooling. [llms.txt](llms.txt) links the code guide and [executable examples](examples.json) for coding assistants.
+- [Developer notes](docs/maintainers.md) cover the safety checks and optional tooling. [llms.txt](llms.txt) links the code guide and [executable examples](examples/scenarios.json) for coding assistants.
 
 We took inspiration from [Donetick](https://github.com/donetick/donetick) for rotating chores, [Mealie](https://github.com/mealie-recipes/mealie) for meal planning, [Grocy](https://github.com/grocy/grocy) for trying sample data, [Family Task Organizer](https://github.com/mansimane/family-task-organizer) for household assignments and [GroceriesBot](https://github.com/nvalis/GroceriesBot) for Telegram shopping buttons.
 

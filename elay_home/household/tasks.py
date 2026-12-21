@@ -1,10 +1,9 @@
 """One-time tasks, daily reminders and alternating chores."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-import telegram_ui
-from settings import NAMES, ZONE
-from storage import get
+from elay_home.settings import NAMES
+from elay_home.storage import get
 
 
 def owners():
@@ -82,11 +81,10 @@ def close_task(db, number, day, stop=False):
     return row, (nxt, other)
 
 
-def notify(db, api, group, thread, allowed, now=None):
-    now = now or datetime.now(ZONE)
+def due(db, now):
     day = str(now.date())
     clock = now.strftime("%H:%M")
-    rows = [
+    return [
         r
         for r in opened(db)
         if r[3] <= day
@@ -95,19 +93,7 @@ def notify(db, api, group, thread, allowed, now=None):
         and r[4] <= clock
         and r[5] != day
     ][:8]
-    if not rows or not thread or not telegram_ui.members_ok(api, group, allowed):
-        return
 
-    from english import task_list
 
-    body, keys = task_list(db, None, "remind", selected=rows)
-    api(
-        "sendMessage",
-        chat_id=group,
-        message_thread_id=thread,
-        text=body,
-        link_preview_options={"is_disabled": True},
-        **keys,
-    )
-    with db:
-        db.executemany("UPDATE tasks SET last_sent=? WHERE id=?", [(day, r[0]) for r in rows])
+def mark_reminded(db, rows, day):
+    db.executemany("UPDATE tasks SET last_sent=? WHERE id=?", [(str(day), r[0]) for r in rows])

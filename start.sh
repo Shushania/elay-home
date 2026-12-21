@@ -23,8 +23,8 @@ if [ ! -x "$py" ]; then
     py="$found"
 fi
 case "${1:-run}" in
-    try) exec "$py" -B bot.py --try-it ;;
-    demo) exec "$py" -B bot.py --demo ;;
+    try) exec "$py" -B -m elay_home --try-it ;;
+    demo) exec "$py" -B -m elay_home --demo ;;
     check)
         if command -v rtk >/dev/null 2>&1; then
             RTK_TELEMETRY_DISABLED=1 rtk test "$py" -B -m unittest -v
@@ -46,12 +46,12 @@ if ! cmp -s requirements.txt .venv/elay-requirements.txt; then
     cp requirements.txt .venv/elay-requirements.txt
 fi
 if [ "${1:-run}" = invite ]; then
-    exec "$py" -B setup_home.py --invite
+    exec "$py" -B -m elay_home.setup --invite
 fi
 if [ "${1:-run}" = setup ]; then
-    exec "$py" -B setup_home.py
+    exec "$py" -B -m elay_home.setup
 fi
 if [ ! -e "$HOME/.elay-home/settings.json" ]; then
-    "$py" -B setup_home.py
+    "$py" -B -m elay_home.setup
 fi
-exec "$py" -B bot.py --live
+exec "$py" -B -m elay_home --live
