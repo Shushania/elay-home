@@ -1,0 +1,8 @@
+{
+  "chat_id": null,
+  "topic_id": null,
+  "member_ids": [null, null],
+  "labels": ["Robin", "Sam"],
+  "timezone": "UTC",
+  "monthly_limits_rub": {}
+}

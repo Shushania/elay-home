@@ -1,0 +1,15 @@
+[Unit]
+Description=Elay household Telegram bot
+ConditionPathExists=%h/.elay-home/settings.json
+
+[Service]
+Type=simple
+WorkingDirectory=%h/elay-home
+ExecStart=%h/elay-home/.venv/bin/python -B -u bot.py --live
+UMask=0077
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

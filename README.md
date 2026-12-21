@@ -1,0 +1,96 @@
+<p align="center">
+  <img src="docs/elay.png" width="146" alt="Elay, a black cat with a key and a household notebook">
+</p>
+
+<h1 align="center">Elay Home</h1>
+<p align="center"><strong>A self-hosted Telegram bot for families and housemates.</strong><br>
+Take turns doing chores, share a grocery list and track spending in one private Telegram topic.</p>
+
+<p align="center"><a href="#try-it-offline">Try it offline</a> · <a href="#set-up-telegram">Set up Telegram</a> · <a href="SECURITY.md">Privacy</a> · <a href="LICENSE">MIT</a></p>
+
+**Who does the dishes tonight?** Send `Rotate 18:00 Do the dishes`. Elay reminds the first person until they tap **Done**. Tomorrow is the next person's turn. Tap the old button again and the turn stays put.
+
+![English Telegram examples showing a rotating chore, a shared shopping list and a purchase changing category](docs/preview.png)
+
+*These examples use the bot's real responses and buttons in an illustrated layout with fictional data.*
+
+**For everyday use you create your own bot in [Telegram's BotFather](https://t.me/BotFather).** Start on your own or invite your household. Everyone uses Telegram. One person runs the Python process on a computer or server. It uses SQLite and outbound polling. You can try it without a bot or an account first.
+
+## Try it offline
+
+On macOS or Linux with Python 3.10+ and time zone data, open the extracted project directory in a terminal. Or clone it first.
+
+```sh
+git clone https://github.com/Shushania/elay-home.git
+cd elay-home
+sh start.sh try
+```
+
+Type these four lines one at a time in the demo. You can also enter the number of a button.
+
+```text
+Rotate 18:00 Do the dishes
+Done 1
+/switch
+My tasks
+```
+
+You should see Sam's next shift. Try `Buy apples, bread` or `Expense cafe 350`. Type `/quit` to discard the session. For an automated tour, run `sh start.sh demo`. Both modes use an in-memory database, skip third-party packages and never contact Telegram. The interactive demo simulates buttons locally. It does not schedule real notifications.
+
+## Set up Telegram
+
+1. **Create your own bot.** Open [@BotFather](https://t.me/BotFather) in Telegram, send `/newbot`, then choose a display name and a unique username ending in `bot`. Keep the token private. Use a fresh bot with no webhook or other poller. You can set [Elay's portrait](docs/elay.png) with `/setuserpic`.
+2. **Save the token on the host.** Open `~/secrets.env` in a private editor outside this repository. Add one line with the name `ELAY_HOME_BOT_TOKEN`, an equals sign and the token. Preserve existing lines. Restrict access to your account with `chmod 600 ~/secrets.env`. Keep this file out of Git, chats, screenshots and command history.
+3. **Make a private group.** Add the new bot and only the people you want to share all records with. Enable Topics, create a dedicated topic outside General and give the bot minimal administrator rights for [membership checks](https://core.telegram.org/bots/api#getchatmember). A [Telegram bot with admin rights](https://core.telegram.org/bots/faq#what-messages-will-my-bot-get) can receive updates from other topics. Use a dedicated group. Elay filters by group, topic and invited user IDs.
+4. **Run one command** from this directory. The first live start creates a local virtual environment and installs the pinned dependencies. Python needs `venv` and pip. On Debian or Ubuntu you may need the `python3-venv` package.
+
+```sh
+sh start.sh
+```
+
+![First-run questions for household names, time zone and optional spending limits](docs/setup.png)
+
+5. **Answer the questions on the host.** Enter one or more unique first names separated by commas, an IANA time zone and optional monthly category limits. Names are visible to everyone in the group. The setup prompts are in English.
+6. **Pair each account.** Elay prints one command per name, for example `/join1@YourBot` and `/join2@YourBot`. Each person sends their own command in the same topic within five minutes. Use the actual commands from the terminal. Verify the group, topic and people locally before typing `yes`. The app saves the IDs for you. Pairing sends no messages to Telegram.
+7. **Open the menu.** Send `/menu` in that topic. Try a sample task and mark it done. Check that the bot stays silent in a different topic.
+
+Keep the process running. Use Ctrl+C to stop and `sh start.sh` to resume. The morning digest runs once between 07:00 and noon in the chosen zone. While the host sleeps or loses connectivity, reminders can arrive late or be missed. For Linux, see [automatic restart with systemd](docs/maintainers.md#run-on-linux).
+
+## Invite someone later
+
+There is no fixed two-person limit. Chores rotate in the order you entered the names. The bot checks every account before sharing records, so this works best for small, trusted groups.
+
+1. Stop Elay. A new member will be able to read and change existing household records. Invite them to the private group only if you are comfortable with that.
+2. Run `sh start.sh invite` on the host. Enter just the new names. Each newcomer sends their numbered command in the original topic within five minutes.
+3. Match each account to its name on the host and type `yes` to confirm. Restart with `sh start.sh`.
+
+Joining the Telegram group alone does not enroll anyone. A membership mismatch pauses shared replies. This release supports adding members only. See [security and privacy](SECURITY.md) before changing the group.
+
+## What can we do together?
+
+| Send in English mode | What happens |
+| --- | --- |
+| `Task Sam tomorrow 11:00 Collect parcel` | Sam gets the task. Use **Assign** to hand it over. |
+| `Task me daily 09:00 Water plants` | Reminders continue until done. Add `until YYYY-MM-DD` for a last day. |
+| `Rotate 18:00 Do the dishes` | The sender goes first. **Done** hands off tomorrow's turn. `Stop 2` ends turn #2 and the series. |
+| `Buy bread, apples` → `Bought bread` | Everyone sees the same checklist. Repeated items are skipped. |
+| `Meals` → `Basket` | Preview seven sample lunches. Tap guest days to change servings. Confirm before adding pack estimates to the list. |
+| `Expense cafe 350` → `Summary` | See category totals in RUB and warnings at 90% of a configured limit. Use **Change category** or `Undo expense 1`. |
+| `Birthday Alex 07.06` | Save June 7. Elay reminds you about gifts 14, 7 and 3 days ahead. `Gift 1 bought` keeps the birthday. |
+
+Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft belongs to its creator for 15 minutes. Everyone in the group can see everything in the topic. Use the actual item numbers in your chat. English task dates are YYYY-MM-DD, birthday and optional expense dates are day.month. The sample meal plan is fixed. Prices and spending are manual. Elay never pays, orders groceries or connects to a bank.
+
+## What stays on the host?
+
+Household records and settings live under `~/.elay-home/`. They are unencrypted. Messages also live in Telegram. Read [the security boundaries](SECURITY.md) before entering personal data. This is an early self-hosted release with simulated Telegram tests. Use a dedicated test group for your first run.
+
+## Small by design
+
+- Commands, reminders and arithmetic run in Python and SQLite. The bot makes zero model calls. No AI account, model keys or usage analytics are required.
+- [uv](https://github.com/astral-sh/uv) speeds up dependency installation when already available. The launcher falls back to pip. Both use the same pinned versions.
+- [RTK](https://github.com/rtk-ai/rtk) shortens test output when installed. `sh start.sh check` uses it only for that command, with telemetry disabled. The fallback runs Python's test suite directly. [Ruff](https://docs.astral.sh/ruff/) handles formatting and lint checks during development.
+- [Developer notes](docs/maintainers.md) cover the safety checks and optional tooling. [llms.txt](llms.txt) links the code guide and [executable examples](examples.json) for coding assistants.
+
+We took inspiration from [Donetick](https://github.com/donetick/donetick) for rotating chores, [Mealie](https://github.com/mealie-recipes/mealie) for meal planning, [Grocy](https://github.com/grocy/grocy) for trying sample data, [Family Task Organizer](https://github.com/mansimane/family-task-organizer) for household assignments and [GroceriesBot](https://github.com/nvalis/GroceriesBot) for Telegram shopping buttons.
+
+**Did Elay save you a reminder?** Star the repository to find it again. For feedback, open an issue with one fictional message, what you expected and what Elay did. Keep personal details and chat exports out of issues.

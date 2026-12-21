@@ -1,0 +1,80 @@
+[
+  {
+    "intent": "Open the shared menu",
+    "person": 1,
+    "message": "/menu",
+    "contains": "Elay"
+  },
+  {
+    "intent": "Give Sam a daily task",
+    "person": 1,
+    "message": "Task Sam daily 11:00 Water the plants",
+    "contains": "Sam"
+  },
+  {
+    "intent": "Check Sam's tasks",
+    "person": 2,
+    "message": "My tasks",
+    "contains": "Water the plants"
+  },
+  {
+    "intent": "Stop the reminders",
+    "person": 2,
+    "message": "Done 1",
+    "contains": "Done #1"
+  },
+  {
+    "intent": "Create a chore that alternates",
+    "person": 1,
+    "message": "Rotate 18:00 Do the dishes",
+    "contains": "Taking turns"
+  },
+  {
+    "intent": "Pass tomorrow's shift to Sam",
+    "person": 1,
+    "message": "Done 2",
+    "contains": "Next turn · Sam"
+  },
+  {
+    "intent": "Check the next person's turn",
+    "person": 2,
+    "message": "My tasks",
+    "contains": "Do the dishes"
+  },
+  {
+    "intent": "Add apples and bread",
+    "person": 1,
+    "message": "Buy bread, apples",
+    "contains": "bread"
+  },
+  {
+    "intent": "Check off bread",
+    "person": 2,
+    "message": "Bought bread",
+    "contains": "apples"
+  },
+  {
+    "intent": "Record a cafe bill",
+    "person": 1,
+    "message": "Expense cafe 350",
+    "contains": "Dining"
+  },
+  {
+    "intent": "See this month's total for both people",
+    "person": 2,
+    "message": "Summary",
+    "contains": "Dining · 350 RUB"
+  },
+  {
+    "intent": "Save a June 7 birthday",
+    "person": 1,
+    "message": "Birthday Alex 07.06",
+    "contains": "Alex"
+  },
+  {
+    "intent": "Preview groceries for seven lunches",
+    "person": 2,
+    "message": "Basket",
+    "contains": "Grocery basket"
+  }
+]

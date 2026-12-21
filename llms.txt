@@ -1,0 +1,19 @@
+# Elay Home
+
+> Self-hosted Telegram household bot for invited members in a single private forum topic. Python 3.10+, SQLite, no runtime LLM. Try rotating chores, shared groceries, meal quantities, birthdays and manual expense tracking in RUB.
+
+## Start here
+
+- [README](README.md) — offline demo, BotFather, local onboarding and examples.
+- [Security](SECURITY.md) — group checks, credential handling, storage and limitations.
+- [Executable examples](examples.json) — ordered English commands, synthetic sender numbers and response checks.
+- [Contributor guide](AGENTS.md) — code map and offline checks.
+- [License](LICENSE) — MIT.
+
+## Optional
+
+- [Host and development tools](docs/maintainers.md)
+- [Telegram routing](bot.py)
+- [English handlers](english.py)
+- [Assignment and rotation](tasks.py)
+- [First-run setup](setup_home.py)
