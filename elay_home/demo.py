@@ -5,7 +5,7 @@ import time
 
 from elay_home.chat import commands, drafts
 from elay_home.settings import NAMES, ROOT
-from elay_home.storage import bind, connect
+from elay_home.storage import bind, connect, enabled
 
 
 def example_cards():
@@ -46,7 +46,7 @@ def playground():
             index += 1
             if content == "/switch":
                 person = person % len(NAMES) + 1
-                content = "My tasks"
+                content = "My tasks" if "tasks" in enabled(db) else "/menu"
             if content == "/quit":
                 return
             with db:

@@ -4,9 +4,9 @@
 
 <h1 align="center">Elay Home</h1>
 <p align="center"><strong>A self-hosted Telegram bot for families and housemates.</strong><br>
-Take turns doing chores, share a grocery list and track spending in one private Telegram topic.</p>
+Pick the tools your household needs. Start with a shared grocery list and add chores or expenses later, all in one private Telegram topic.</p>
 
-<p align="center"><a href="#try-it-offline">Try it offline</a> · <a href="#set-up-telegram">Set up Telegram</a> · <a href="docs/architecture.md">Architecture</a> · <a href="SECURITY.md">Privacy</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="#try-it-offline">Try it offline</a> · <a href="#choose-your-features">Choose features</a> · <a href="#set-up-telegram">Set up Telegram</a> · <a href="docs/architecture.md">Architecture</a> · <a href="SECURITY.md">Privacy</a> · <a href="LICENSE">MIT</a></p>
 
 **Who does the dishes tonight?** Send `Rotate 18:00 Do the dishes`. Elay reminds the first person until they tap **Done**. Tomorrow is the next person's turn. Tap the old button again and the turn stays put.
 
@@ -43,6 +43,32 @@ My tasks
 
 You should see Sam's next shift. Try `Buy apples, bread` or `Expense cafe 350`. Type `/quit` to discard the session. For an automated tour, run `sh start.sh demo`. Both modes use an in-memory database, skip third-party packages and never contact Telegram. The interactive demo simulates buttons locally. It does not schedule real notifications.
 
+## Choose your features
+
+Want only a grocery list? Enter `2` at setup, or open **⚙ Features** from the menu, tap **Clear**, **Shopping list**, then **Save**. Use `/menu` to refresh older keyboards. You can try this with `/features` as Robin in the offline demo.
+
+| Setup number | Feature | Default |
+| --- | --- | --- |
+| 1 | Tasks & rotations | On |
+| 2 | Shopping list | On |
+| 3 | Meals & basket | On |
+| 4 | Expenses | On |
+| 5 | Birthdays & gifts | On |
+| 6 | First foods | Off |
+| 7 | Morning digest | On |
+
+Enter numbers separated by commas, such as `1,2,7` for chores, shopping and a morning digest. Press Enter to keep the defaults. Existing households keep their original features when upgrading.
+
+The first account in the setup list can change the selection for everyone with `/features`. Other members can see the saved selection. **Defaults** restores the original choices in the editor. Tap **Save** to apply or **Cancel** to discard. Keep at least one section besides the digest.
+
+Turning a section off hides its menu and help, blocks its commands and old buttons, and stops its reminders. Records stay on the host. A change closes unfinished forms. The digest shows only enabled tasks, shopping and an active first-foods plan. With none of these, it stays silent. Task and birthday reminders work independently of the digest. With shopping off, you can still preview meal quantities.
+
+### Optional first foods
+
+Enable **First foods** to get an empty shared planner. Add each day with **Add day** or a message such as `Food day Pear, Oats`. Tap **Start plan** when ready. The current day stays in place until you change it. **Pause** keeps it out of the digest.
+
+**Tried** marks a food in the shared log. Finishing a day never adds a mark. **Hold** flags the same food name on future days and skips it when you add the next seven planned days to the shopping list. Matching ignores capitalization but cannot infer ingredients or synonyms. Existing shopping items stay on the list. Use **Food log** to clear a mistaken mark. Keep personal and medical details out of the topic.
+
 ## Set up Telegram
 
 1. **Create your own bot.** Open [@BotFather](https://t.me/BotFather) in Telegram, send `/newbot`, then choose a display name and a unique username ending in `bot`. Keep the token private. Use a fresh bot with no webhook or other poller. You can set [Elay's portrait](docs/elay.png) with `/setuserpic`.
@@ -54,11 +80,9 @@ You should see Sam's next shift. Try `Buy apples, bread` or `Expense cafe 350`. 
 sh start.sh
 ```
 
-![First-run questions for household names, time zone and optional spending limits](docs/setup.png)
-
-5. **Answer the questions on the host.** Enter one or more unique first names separated by commas, an IANA time zone and optional monthly category limits. Names are visible to everyone in the group. The setup prompts are in English.
+5. **Answer the questions on the host.** Enter unique first names separated by commas, starting with the person who will manage features. Pick your time zone and [choose features](#choose-your-features). If you select expenses, you can also set monthly category limits. Names are visible to everyone in the group.
 6. **Pair each account.** Elay prints one command per name, for example `/join1@YourBot` and `/join2@YourBot`. Each person sends their own command in the same topic within five minutes. Use the actual commands from the terminal. Verify the group, topic and people locally before typing `yes`. The app saves the IDs for you. Pairing sends no messages to Telegram.
-7. **Open the menu.** Send `/menu` in that topic. Try a sample task and mark it done. Check that the bot stays silent in a different topic.
+7. **Open the menu.** Send `/menu` in that topic. Check the selected sections and try `/help`. Check that the bot stays silent in a different topic.
 
 Keep the process running. Use Ctrl+C to stop and `sh start.sh` to resume. The morning digest runs once between 07:00 and noon in the chosen zone. While the host sleeps or loses connectivity, reminders can arrive late or be missed. For Linux, see [automatic restart with systemd](docs/maintainers.md#run-on-linux).
 
@@ -96,7 +120,7 @@ Household records and settings live under `~/.elay-home/`. They are unencrypted.
 
 | Folder | What lives there |
 | --- | --- |
-| [Household](elay_home/household/) | Chores, turn order, shopping, meals, birthdays and expenses |
+| [Household](elay_home/household/) | Chores, turn order, shopping, meals, birthdays, expenses and first foods |
 | [Chat](elay_home/chat/) | English commands, interactive cards and drafts |
 | [Telegram](elay_home/telegram/) | Access checks, message delivery and reminders |
 | [Examples](examples/) | A fictional household and executable conversations |

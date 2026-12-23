@@ -1,9 +1,10 @@
 """SQLite storage with an explicit scope for exactly one household."""
 
+import json
 import sqlite3
 from datetime import datetime
 
-from elay_home.settings import ZONE, validate
+from elay_home.settings import DEFAULT_FEATURES, ZONE, validate, validate_features
 
 
 def today():
@@ -17,6 +18,25 @@ def get(db, key, default=""):
 
 def put(db, key, value):
     db.execute("INSERT OR REPLACE INTO state(key,value) VALUES (?,?)", (key, str(value)))
+
+
+def enabled(db):
+    raw = get(db, "features")
+    return frozenset(validate_features(json.loads(raw)) if raw else DEFAULT_FEATURES)
+
+
+def can_configure(db, uid):
+    return get(db, "family").split()[:1] == [str(uid)]
+
+
+def set_features(db, uid, selected):
+    if not can_configure(db, uid):
+        raise ValueError("Only the first paired account can change household settings.")
+    keys = validate_features(selected)
+    if set(keys) != enabled(db):
+        # Invalidate pending input, assignments and carts, including those from other users.
+        db.execute("DELETE FROM state WHERE key LIKE 'draft:%'")
+        put(db, "features", json.dumps(keys))
 
 
 def connect(path=":memory:"):
@@ -80,6 +100,10 @@ def open_household(folder, cfg, username):
             start_offset=cfg.get("start_offset", 0),
             labels=cfg["labels"],
         )
+        # Use the host questionnaire once. Later menu edits survive restarts and invites.
+        if not get(db, "features"):
+            with db:
+                put(db, "features", json.dumps(cfg.get("features", DEFAULT_FEATURES)))
         return db
     except Exception:
         db.close()

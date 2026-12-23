@@ -25,7 +25,14 @@ flowchart TD
 | Change the next person's turn | [Tasks](../elay_home/household/tasks.py) | [Repeated clicks and delivery](../tests/test_delivery.py) |
 | Change a category or a pack size | [Expenses](../elay_home/household/expenses.py) or [basket](../elay_home/household/basket.py) | [Offline examples](../examples/scenarios.json) |
 | Add an invitation step | [Local setup](../elay_home/setup.py) and [household binding](../elay_home/storage.py) | [Setup tests](../tests/test_setup.py) |
+| Add a feature | [Options](../elay_home/settings.py), [routing](../elay_home/chat/commands.py), [cards](../elay_home/chat/cards.py) and [reminders](../elay_home/telegram/reminders.py) | [Feature tests](../tests/test_features.py) |
 | Change access checks | [Topic and membership checks](../elay_home/telegram/access.py) and [dispatch](../elay_home/telegram/dispatch.py) | [Isolation tests](../tests/test_home.py) |
+
+## How does a household choose features?
+
+Setup writes initial feature keys to the local settings file. On first open, SQLite takes that selection or the legacy defaults. From then on the SQLite `features` key is authoritative across restarts and invitations. The account in slot 1 can save a new set through a user-bound `/features` draft. A changed set invalidates pending drafts in the same transaction. All shared records remain available when a section is re-enabled.
+
+Keep new options out of `DEFAULT_FEATURES` until an explicit migration is intended. Filter the home menu, help, text, callbacks, reminders and digest. Check both features before allowing one to write to another. The optional [first-foods planner](../elay_home/household/feeding.py) also versions shared buttons to prevent a repeated tap from advancing two days.
 
 ## What happens if two people tap Done?
 

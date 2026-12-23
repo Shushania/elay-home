@@ -4,10 +4,10 @@ from datetime import date
 
 from elay_home.chat import drafts
 from elay_home.chat.drafts import markup
-from elay_home.household import basket, expenses, gifts, tasks
+from elay_home.household import basket, expenses, feeding, gifts, tasks
 from elay_home.household.shopping import add_items, entries
-from elay_home.settings import LIMITS, NAMES
-from elay_home.storage import today
+from elay_home.settings import FEATURES, LIMITS, NAMES
+from elay_home.storage import can_configure, enabled, today
 
 CATEGORIES = expenses.EDITABLE
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -16,28 +16,58 @@ TASK_MODES = {0: "Once", 1: "Daily", tasks.ROTATE: "Taking turns"}
 LUNCHES = tuple(name for name, items in basket.LUNCHES)
 
 MENU = ("‹ Menu", "home")
-HOME = [
-    [("＋ New task", "new"), ("My tasks", "mine"), ("All tasks", "tasks")],
-    [("Shopping list", "shopping"), ("Add items", "buy")],
-    [("Weekly meals", "meals"), ("Grocery basket", "basket")],
-    [("Expenses", "expenses"), ("Log expense", "expense")],
-    [("Birthdays", "birthdays"), ("How to use", "help")],
-]
-HELP = """Elay · Try one message at a time
+HOME = {
+    "tasks": [("＋ New task", "new"), ("My tasks", "mine"), ("All tasks", "tasks")],
+    "shopping": [("Shopping list", "shopping"), ("Add items", "buy")],
+    "meals": [("Weekly meals", "meals"), ("Grocery basket", "basket")],
+    "expenses": [("Expenses", "expenses"), ("Log expense", "expense")],
+    "birthdays": [("Birthdays", "birthdays")],
+    "feeding": [("🥄 First foods", "feeding")],
+}
+HELP = {
+    "tasks": "Task tomorrow 11:00 Collect parcel\nTask me daily 09:00 Water plants\n"
+    "Rotate 18:00 Do dishes\nTasks · My tasks · Done 1 · Stop 1\nDates use YYYY-MM-DD.",
+    "shopping": "Buy bread, apples\nBought bread · Shopping list",
+    "meals": "Meals · Basket",
+    "expenses": "Expense cafe 350\nSummary · Expenses · Undo expense 1\nAmounts are in RUB.",
+    "birthdays": "Birthday Alex 07.06 (day.month)\nBirthdays · Gift 1 bought",
+    "feeding": "First foods · Food day Pear, Oats\nAdd your own days, then tap Start plan.",
+}
 
-Task tomorrow 11:00 Collect parcel
-Task me daily 09:00 Water plants
-Rotate 18:00 Do dishes
-Tasks · My tasks · Done 1 · Stop 1
-Buy bread, apples
-Bought bread
-Expense cafe 350
-Summary · Expenses · Undo expense 1
-Birthday Alex 07.06
-Birthdays · Gift 1 bought
-Meals · Basket
 
-Use YYYY-MM-DD for a task date and DD.MM for a birthday. Times are local. Amounts are in RUB."""
+def home(db, uid, notice=""):
+    selected = enabled(db)
+    rows = [buttons for key, buttons in HOME.items() if key in selected]
+    controls = [("How to use", "help")]
+    if can_configure(db, uid):
+        controls.append(("⚙ Features", "features"))
+    return notice or "🐈‍⬛ Elay · What can I help with?", markup(rows + [controls])
+
+
+def help_card(db):
+    selected = enabled(db)
+    sections = [v for k, v in HELP.items() if k in selected]
+    return card(
+        "\n\n".join(
+            ["Elay · Try one message at a time", *sections, "/features · Household settings"]
+        )
+    )
+
+
+def feature_picker(db, uid, selection=None, notice=""):
+    selected = enabled(db) if selection is None else selection
+    names = ", ".join(label for key, label in FEATURES.items() if key in selected)
+    if not can_configure(db, uid):
+        return card(f"Enabled · {names}\n{NAMES[0]} manages features for this household.")
+    rows = [[(("✓ " if k in selected else "○ ") + label, k)] for k, label in FEATURES.items()]
+    rows.append([("Clear", "clear"), ("Defaults", "defaults"), ("Save", "save")])
+    prompt = "⚙ Household features\nTap to switch, then Save for everyone.\n"
+    prompt += "Switching off keeps records. Saving changes closes pending forms."
+    if "digest" in selected and not set(selected).intersection({"tasks", "shopping", "feeding"}):
+        prompt += "\nNo active sections contribute to the digest."
+    if notice:
+        prompt += "\n" + notice
+    return drafts.step(db, uid, {"selected": sorted(selected)}, "features", prompt, rows)
 
 
 def card(text, rows=()):
@@ -181,11 +211,28 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
 
 
 def digest(db):
+    selected = enabled(db)
+    if "digest" not in selected:
+        return None
     day = today()
     d = str(day)
-    rows = [r for r in tasks.opened(db) if r[3] <= d and (not r[6] or r[6] >= d)]
-    text, keys = task_list(db, None, "today", selected=rows, day=day)
-    return f"{text}\n\nShopping list · {len(entries(db))} items", keys
+    lines, buttons = [], []
+    if "shopping" in selected:
+        lines.append(f"Shopping list · {len(entries(db))} items")
+        buttons.append([("Shopping list", "shopping")])
+    if "feeding" in selected and (menu := feeding.digest(db)):
+        lines.append(menu)
+        buttons.append([("🥄 First foods", "feeding")])
+    if "tasks" in selected:
+        rows = [r for r in tasks.opened(db) if r[3] <= d and (not r[6] or r[6] >= d)]
+        text, keys = task_list(db, None, "today", selected=rows, day=day)
+        keys["reply_markup"]["inline_keyboard"][-1:-1] = markup(buttons)["reply_markup"][
+            "inline_keyboard"
+        ]
+        return "\n\n".join([text, *lines]), keys
+    if lines:
+        return card("\n\n".join(["Good morning!", *lines]), buttons)
+    return None
 
 
 def shopping(db, number=1):
@@ -194,9 +241,10 @@ def shopping(db, number=1):
     if not rows:
         lines.append("Your list is empty.")
     buttons = [[(f"✓ Bought #{i} · {item[:28]}", f"bought:{i}")] for i, item, _ in rows]
-    return card(
-        "\n".join(lines), buttons + nav + [[("Add items", "buy"), ("Grocery basket", "basket")]]
-    )
+    actions = [("Add items", "buy")]
+    if "meals" in enabled(db):
+        actions.append(("Grocery basket", "basket"))
+    return card("\n".join(lines), buttons + nav + [actions])
 
 
 def totals(db, number=1, details=False):
@@ -241,14 +289,15 @@ def basket_card(db, uid, draft, action):
     if action.startswith("guest"):
         idx = int(action[5:])
         guests.remove(idx) if idx in guests else guests.append(idx)
-    listed = {s.split(" · ")[0].casefold() for _, s, _ in entries(db)}
+    with_list = "shopping" in enabled(db)
+    listed = {s.split(" · ")[0].casefold() for _, s, _ in entries(db)} if with_list else set()
     skip = [key for key in basket.PACK if key in listed]
     order = basket.build(guests, listed, len(NAMES))
     packs = [
         f"{k} · {n} × {basket.PACK[k]} " + ("eggs" if k == "eggs" else "g")
         for k, n in order.items()
     ]
-    if action == "save" and packs == draft.get("packs"):
+    if with_list and action == "save" and packs == draft.get("packs"):
         for pack in packs:
             add_items(db, pack)
         drafts.discard(db, uid)
@@ -263,7 +312,7 @@ def basket_card(db, uid, draft, action):
         title += "\nThe list changed. Check it before adding."
     opts = [(("✓ " if i in guests else "") + day, f"guest{i}") for i, day in enumerate(DAYS)]
     rows = [opts[:4], opts[4:]]
-    if packs:
+    if packs and with_list:
         rows.append([("Add to shopping list", "save")])
     return drafts.step(db, uid, draft, "cart", title, rows)
 

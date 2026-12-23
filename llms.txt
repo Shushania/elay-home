@@ -5,6 +5,7 @@
 ## Start here
 
 - [README](README.md) — offline demo, BotFather, local onboarding and examples.
+- [Choose features](README.md#choose-your-features) — setup selection, shared /features controls, morning digest and optional blank first-foods planner.
 - [Security](SECURITY.md) — group checks, credential handling, storage and limitations.
 - [Executable examples](examples/scenarios.json) — ordered English commands, synthetic sender numbers and response checks.
 - [Contributor guide](AGENTS.md) — code map and offline checks.
@@ -14,6 +15,7 @@
 
 - [Architecture](docs/architecture.md) — request handling, replay and reminder delivery.
 - [Delivery tests](tests/test_delivery.py) — repeated updates and notification failures.
+- [Feature tests](tests/test_features.py) — feature combinations, disabled commands, shared settings and persistence.
 - [Configuration example](examples/settings.example.json) — synthetic defaults.
 
 ## Optional

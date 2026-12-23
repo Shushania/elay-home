@@ -3,27 +3,65 @@
 import re
 from datetime import date, datetime, timedelta
 
-from elay_home.chat import drafts
+from elay_home.chat import drafts, first_foods
 from elay_home.chat.cards import (
     CATEGORIES,
     DAYS,
-    HELP,
-    HOME,
     LUNCHES,
     assignment,
     basket_card,
     calendar,
     card,
+    feature_picker,
+    help_card,
+    home,
     money,
     shopping,
     task_list,
     totals,
 )
-from elay_home.chat.drafts import markup
 from elay_home.household import basket, expenses, gifts, tasks
 from elay_home.household.shopping import add_items, bought, bought_by_name
-from elay_home.settings import NAMES, ZONE
-from elay_home.storage import get, today
+from elay_home.settings import DEFAULT_FEATURES, FEATURES, NAMES, ZONE
+from elay_home.storage import can_configure, enabled, get, set_features, today
+
+ACTION_FEATURE = {
+    action: section
+    for section, actions in {
+        "tasks": ("tasks", "mine", "new", "assign", "done"),
+        "shopping": ("shopping", "buy", "bought"),
+        "meals": ("meals", "basket", "cart"),
+        "expenses": ("expenses", "summary", "expense", "category"),
+        "birthdays": ("birthdays",),
+        "feeding": ("feeding",),
+    }.items()
+    for action in actions
+}
+
+
+def disabled():
+    return card("This feature is off for this household. See /features.")
+
+
+def edit_features(db, uid, draft, value):
+    if not can_configure(db, uid):
+        return feature_picker(db, uid)
+    selected = set(draft["selected"])
+    if value in FEATURES:
+        selected.symmetric_difference_update({value})
+    elif value == "defaults":
+        selected = set(DEFAULT_FEATURES)
+    elif value == "clear":
+        selected.clear()
+    elif value == "save":
+        if not selected - {"digest"}:
+            return feature_picker(
+                db, uid, selected, "Choose at least one section besides the digest."
+            )
+        set_features(db, uid, list(selected))
+        drafts.discard(db, uid)
+        return home(db, uid, "✓ Household features saved.")
+    return feature_picker(db, uid, selected)
 
 
 def new_task(db, uid, text, stamp):
@@ -103,10 +141,17 @@ def expense(db, msg, text):
 
 
 def button(db, uid, code):
+    action = code.partition(":")[0]
+    if action in ACTION_FEATURE and ACTION_FEATURE[action] not in enabled(db):
+        return disabled()
     if code == "home":
-        return "🐈‍⬛ Elay · What can I help with?", markup(HOME)
+        return home(db, uid)
     if code == "help":
-        return card(HELP)
+        return help_card(db)
+    if code == "features":
+        return feature_picker(db, uid)
+    if action == "feeding":
+        return first_foods.button(db, uid, code)
     nav = re.fullmatch(r"(tasks|mine|shopping|expenses|summary)(?::([0-9]+))?", code)
     if nav:
         view = nav[1]
@@ -162,6 +207,11 @@ def button(db, uid, code):
         if value == "stop":
             drafts.discard(db, uid)
             return card("Cancelled.")
+        stage = draft["stage"]
+        if stage == "features":
+            return edit_features(db, uid, draft, value)
+        if stage in ACTION_FEATURE and ACTION_FEATURE[stage] not in enabled(db):
+            return disabled()
         if draft["stage"] == "cart":
             return basket_card(db, uid, draft, value)
         if draft["stage"] == "assign" and value.startswith("more:"):
@@ -208,9 +258,12 @@ def handle(db, msg):
         and reply.get("message_thread_id") == msg["message_thread_id"]
         and draft.get("prompt") == reply.get("message_id")
     ):
-        prefix = {"input-new": "Task ", "input-buy": "Buy ", "input-expense": "Expense "}[
-            draft["stage"]
-        ]
+        prefix = {
+            "input-new": "Task ",
+            "input-buy": "Buy ",
+            "input-expense": "Expense ",
+            "input-food": "Food day ",
+        }[draft["stage"]]
         text = prefix + text
         drafts.discard(db, uid)
     low = text.casefold()
@@ -220,6 +273,9 @@ def handle(db, msg):
         "menu": "home",
         "/help": "help",
         "help": "help",
+        "/features": "features",
+        "features": "features",
+        "first foods": "feeding",
         "tasks": "tasks",
         "my tasks": "mine",
         "shopping list": "shopping",
@@ -231,10 +287,19 @@ def handle(db, msg):
     }.get(low)
     if code:
         return button(db, uid, code)
+    active = enabled(db)
+    if low.startswith("food day "):
+        if "feeding" not in active:
+            return disabled()
+        return first_foods.add_day(db, text[9:])
     if low.startswith(("task ", "rotate ")) and "?" not in text:
+        if "tasks" not in active:
+            return disabled()
         return new_task(db, uid, text, msg["date"])
     m = re.fullmatch(r"(done|stop|undo expense|assign) #?([0-9]{1,9})", low)
     if m:
+        if ("expenses" if m[1] == "undo expense" else "tasks") not in active:
+            return disabled()
         i = int(m[2])
         if m[1] == "assign":
             return button(db, uid, f"assign:{i}")
@@ -244,20 +309,28 @@ def handle(db, msg):
         return finish(db, i, m[1] == "stop")
     m = re.fullmatch(r"(buy|bought) ([^?]{1,400})", text, re.IGNORECASE)
     if m:
+        if "shopping" not in active:
+            return disabled()
         if m[1].lower() == "buy":
             add_items(db, m[2])
         else:
             bought_by_name(db, m[2])
         return shopping(db)
     if low.startswith("expense "):
+        if "expenses" not in active:
+            return disabled()
         return expense(db, msg, text[8:])
     b = re.fullmatch(r"birthday ([^?]{1,60}) ([0-9]{1,2})\.([0-9]{1,2})", text, re.IGNORECASE)
     if b:
+        if "birthdays" not in active:
+            return disabled()
         if not gifts.add(db, b[1], int(b[2]), int(b[3]), today()):
             return card("Check the day.month and any previous date saved for this person.")
         return calendar(db)
     m = re.fullmatch(r"gift #?([0-9]{1,9}) bought", low)
     if m:
+        if "birthdays" not in active:
+            return disabled()
         if gifts.bought(db, int(m[1]), today()):
             return card("Gift marked as bought. The birthday stays on the calendar.")
         return card("No matching gift due this year.")

@@ -5,11 +5,13 @@ from datetime import datetime
 from elay_home.chat import cards
 from elay_home.household import gifts, tasks
 from elay_home.settings import ZONE
-from elay_home.storage import get, put
+from elay_home.storage import enabled, get, put
 from elay_home.telegram.access import members_ok
 
 
 def notify_tasks(db, api, group, thread, allowed, now):
+    if "tasks" not in enabled(db):
+        return
     rows = tasks.due(db, now)
     if not rows or not thread or not members_ok(api, group, allowed):
         return
@@ -27,6 +29,8 @@ def notify_tasks(db, api, group, thread, allowed, now):
 
 
 def notify_gifts(db, api, group, thread, allowed, now):
+    if "birthdays" not in enabled(db):
+        return
     batch = gifts.due(db, now)
     if not batch or not thread or not members_ok(api, group, allowed):
         return
@@ -55,8 +59,11 @@ def deliver(db, api):
     notify_tasks(db, api, group, thread, allowed, now)
     notify_gifts(db, api, group, thread, allowed, now)
     day = str(now.date())
-    if 7 <= now.hour < 12 and get(db, "digest") != day and members_ok(api, group, allowed):
-        text, keys = cards.digest(db)
+    if 7 <= now.hour < 12 and get(db, "digest") != day:
+        digest = cards.digest(db)
+        if not digest or not members_ok(api, group, allowed):
+            return
+        text, keys = digest
         api(
             "sendMessage",
             chat_id=group,

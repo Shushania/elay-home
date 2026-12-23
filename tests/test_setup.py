@@ -68,7 +68,7 @@ class SetupTest(unittest.TestCase):
         self.fail(method)
 
     def launch(self, consent="yes"):
-        answers = iter(["", "Robin, Sam", "UTC", "n", consent])
+        answers = iter(["", "Robin, Sam", "UTC", "", "n", consent])
         setup.run(lambda _: next(answers))
         return json.loads((self.folder / "settings.json").read_text())
 
@@ -76,7 +76,7 @@ class SetupTest(unittest.TestCase):
         names = "Robin, Sam, Jay, Mia, Jon, Tom, Eva, Kim, Lia, Moe"
         self.updates = [self.join(i, i + 10) for i in reversed(range(1, 11))]
         self.count = 11
-        answers = iter(["", names, "UTC", "n", "yes"])
+        answers = iter(["", names, "UTC", "", "n", "yes"])
         setup.run(lambda _: next(answers))
         cfg = json.loads((self.folder / "settings.json").read_text())
         self.assertEqual(cfg["member_ids"], list(range(11, 21)))
@@ -164,6 +164,7 @@ class SetupTest(unittest.TestCase):
                 "Robin,Sam",
                 "Unknown/Zone",
                 "UTC",
+                "",
                 "y",
                 "-5",
                 "12.5",

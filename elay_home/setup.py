@@ -10,7 +10,15 @@ from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from elay_home.household.expenses import EDITABLE
-from elay_home.settings import CFG, DATA, exclusive, validate
+from elay_home.settings import (
+    CFG,
+    DATA,
+    DEFAULT_FEATURES,
+    FEATURES,
+    exclusive,
+    validate,
+    validate_features,
+)
 from elay_home.storage import open_household
 from elay_home.telegram.access import members_ok
 from elay_home.telegram.api import transport
@@ -23,6 +31,23 @@ def local_zone():
         return name
     except (OSError, IndexError, ValueError, ZoneInfoNotFoundError):
         return "UTC"
+
+
+def choose_features(ask):
+    print("Which features should your household use? * marks the defaults.")
+    numbers = {}
+    for i, (key, label) in enumerate(FEATURES.items(), 1):
+        numbers[str(i)] = key
+        print(f"  {i}  {'*' if key in DEFAULT_FEATURES else ' '} {label}")
+    print("First foods starts empty. The digest covers tasks, shopping and active food plans.")
+    while True:
+        raw = ask("Numbers, e.g. 1,2 or Enter for defaults: ").strip().lower()
+        if not raw:
+            return list(DEFAULT_FEATURES)
+        try:
+            return validate_features([numbers.get(v, v) for v in re.split(r"[, ]+", raw)])
+        except ValueError as exc:
+            print(exc)
 
 
 def questionnaire(ask):
@@ -43,7 +68,11 @@ def questionnaire(ask):
             break
         except (ValueError, ZoneInfoNotFoundError):
             print("Use an IANA zone such as Europe/Lisbon or UTC.")
-    if ask("Set optional monthly spending limits in RUB? [y/N] ").strip().lower() in ("y", "yes"):
+    cfg["features"] = choose_features(ask)
+    print(f"{labels[0]} can change the shared selection with /features in Telegram.")
+    if "expenses" in cfg["features"] and ask(
+        "Set optional monthly spending limits in RUB? [y/N] "
+    ).strip().lower() in ("y", "yes"):
         for key in EDITABLE:
             while True:
                 amount = ask(f"{key} · whole RUB, Enter to skip: ").strip()
@@ -147,7 +176,12 @@ def pair(api, cfg, ask, existing=None):
             for i in slots:
                 label = cfg["labels"][i - 1]
                 print(label, "←", display(p[i].get("first_name", "")), "· account", ids[i - 1])
-            print("All members will see all tasks, purchases, reminders and expenses.")
+            if not existing:
+                print(
+                    "Features ·",
+                    ", ".join(FEATURES[k] for k in cfg.get("features", DEFAULT_FEATURES)),
+                )
+            print("Everyone shares the same records. The first paired account manages features.")
             if (
                 ask("Correct group, topic and accounts? Type yes to save: ").strip().lower()
                 != "yes"

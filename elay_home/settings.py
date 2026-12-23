@@ -13,10 +13,34 @@ CONFIG = DATA / "settings.json"
 LIVE = "--live" in sys.argv
 SOURCE = CONFIG if LIVE else ROOT / "examples" / "settings.example.json"
 
+FEATURES = {
+    "tasks": "Tasks & rotations",
+    "shopping": "Shopping list",
+    "meals": "Meals & basket",
+    "expenses": "Expenses",
+    "birthdays": "Birthdays & gifts",
+    "feeding": "First foods",
+    "digest": "Morning digest",
+}
+# Legacy households keep their current sections. New modules require opt-in.
+DEFAULT_FEATURES = ("tasks", "shopping", "meals", "expenses", "birthdays", "digest")
+
+
+def validate_features(selected):
+    if not isinstance(selected, list) or not all(
+        isinstance(key, str) and key in FEATURES for key in selected
+    ):
+        raise ValueError("Choose known feature names.")
+    if len(set(selected)) != len(selected) or not set(selected) - {"digest"}:
+        raise ValueError("Choose at least one section and enter each choice once.")
+    return [key for key in FEATURES if key in selected]
+
 
 def validate(cfg, live):
     if not isinstance(cfg, dict):
         raise TypeError("Invalid configuration")
+    if "features" in cfg:
+        validate_features(cfg["features"])
     labels = cfg.get("labels")
     if (
         not isinstance(labels, list)

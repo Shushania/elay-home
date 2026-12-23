@@ -4,5 +4,6 @@
   "member_ids": [null, null],
   "labels": ["Robin", "Sam"],
   "timezone": "UTC",
+  "features": ["tasks", "shopping", "meals", "expenses", "birthdays", "digest"],
   "monthly_limits_rub": {}
 }
