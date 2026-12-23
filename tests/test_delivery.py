@@ -11,6 +11,23 @@ from tests.support import HouseholdTestCase
 
 
 class DeliveryTest(HouseholdTestCase):
+    def test_failed_batch_receipt_rolls_back_all_rows_and_offset(self):
+        message = dict(self.base, message_id=9, text="Expense 31 bread 56 milk")
+        message["from"] = {"id": 1}
+
+        def api(method, **payload):
+            if method == "getUpdates":
+                return [{"update_id": 1, "message": message}]
+            if method == "sendMessage":
+                raise RuntimeError("offline")
+            return self.api(method, **payload)
+
+        with self.assertRaises(RuntimeError):
+            dispatch.tick(self.db, api)
+        self.assertEqual(storage.get(self.db, "offset"), "0")
+        self.assertFalse(self.db.execute("SELECT id FROM expenses").fetchall())
+        self.assertIn("Total · 87 RUB", self.send(message["text"], message_id=9))
+
     def test_replayed_update_and_new_message_with_same_amount(self):
         def update(number, msg_id):
             msg = dict(self.base, message_id=msg_id, text="Expense cafe 350")

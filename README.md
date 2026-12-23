@@ -106,11 +106,24 @@ Joining the Telegram group alone does not enroll anyone. A membership mismatch p
 | `Buy bread, apples` → `Bought bread` | Everyone sees the same checklist. Repeated items are skipped. |
 | `Meals` → `Basket` | Preview seven sample lunches. Tap guest days to change servings. Confirm before adding pack estimates to the list. |
 | `Expense cafe 350` → `Summary` | See category totals in RUB and warnings at 90% of a configured limit. Use **Change category** or `Undo expense 1`. |
+| `Expenses 250 cafe 600 taxi` | Save two separate entries and see their combined total. Edit either category independently. |
 | `Birthday Alex 07.06` | Save June 7. Elay reminds you about gifts 14, 7 and 3 days ahead. `Gift 1 bought` keeps the birthday. |
 
 **All tasks** and **My tasks** group one-time tasks, daily reminders and rotating chores. The owner and deadline appear below each task. When every reminder on the page has the same time, Elay shows it once at the top. Match the task number to **Done** or **Assign** below the list.
 
 Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft belongs to its creator for 15 minutes. Everyone in the group can see everything in the topic. Use the actual item numbers in your chat. Enter task dates as YYYY-MM-DD and birthday and optional expense dates as day.month. The sample meal plan is fixed. Prices and spending are manual. Elay never pays, orders groceries or connects to a bank.
+
+### Log several expenses at once
+
+Start with `Expense` or `Expenses`, or tap **Log expense** and reply to the prompt. Send up to ten entries. On one line, put each amount first. On separate lines you can also put the name first.
+
+```text
+Expenses
+electricity 415,25
+water bill 560.50
+```
+
+Elay puts both bills in **Home** and shows a total of 975.75 RUB. Leave the total out of your message. To backdate the entire list, put a date like `07.06.2025` before the first item. Elay treats a leading `DD.MM` as a date, so use a comma or add `RUB` for amounts that look like dates. If one item fails validation, the entire list stays unsaved. Correct the list and send it again. Sending the same list in a new message after a successful save creates new entries.
 
 ## What stays on the host?
 

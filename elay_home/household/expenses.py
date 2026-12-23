@@ -1,4 +1,4 @@
-"""A manual ledger with positive integer cents and one entry per Telegram message."""
+"""Validate a whole Telegram expense list before writing any integer kopecks."""
 
 import re
 from datetime import datetime
@@ -11,11 +11,19 @@ RULES = {
     "Dining": r"cafe|café|restaurant|pizza|diner",
     "Groceries": r"grocer|food|milk|bread|market|fruit",
     "Transport": r"\bbus\b|taxi|metro|train|fuel",
-    "Home": r"\brent\b|internet|repair",
+    "Home": r"\brent\b|internet|repair|electricity|utilities|water bill|housing fee",
     "Gifts": r"gift|flowers",
     "Leisure": r"movie|cinema|concert",
 }
 EDITABLE = tuple(RULES) + ("Other",)
+PRICE = re.compile(
+    r"(?<!\S)([0-9]{1,7}(?:[.,][0-9]{1,2})?)(?:\s*(?:₽|rub))?(?=\s|$)", re.IGNORECASE
+)
+DATE = re.compile(r"^([0-9]{1,2})\.([0-9]{1,2})(?:\.([0-9]{4}))?(?=\s|$)")
+
+
+class InvalidExpense(ValueError):
+    """A short explanation suitable for the shared chat."""
 
 
 def change_category(db, number, name, previous):
@@ -29,37 +37,90 @@ def change_category(db, number, name, previous):
     )
 
 
-def record(db, text, *, sent_at, reference, payer):
-    s = text.strip()
-    m = re.fullmatch(
-        r"(?:(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))? )?(.{2,80}?) (\d{1,7}(?:[.,]\d{1,2})?) ?₽?",
-        s,
-        re.IGNORECASE,
-    )
-    if not m or "?" in s or not any(c.isalpha() for c in m[4]) or re.search(r"\d$", m[4]):
-        return None
+def line_items(line, number):
+    prices = list(PRICE.finditer(line))
+    if not prices:
+        raise InvalidExpense(f"Line {number} needs an amount in RUB.")
+    if prices[0].start() == 0:
+        for i, price in enumerate(prices):
+            end = prices[i + 1].start() if i + 1 < len(prices) else len(line)
+            yield line[price.end() : end].strip(), price[1]
+    elif len(prices) == 1 and prices[0].end() == len(line):
+        yield line[: prices[0].start()].strip(), prices[0][1]
+    else:
+        raise InvalidExpense(
+            f"Line {number} is unclear. Use one expense per line or put each amount first."
+        )
+
+
+def parse_batch(text, sent_at):
     day = datetime.fromtimestamp(sent_at, ZONE).date()
-    if m[1]:
+    text = text.strip()
+    match = DATE.match(text)
+    if (
+        match
+        and (match[3] or int(match[2]) <= 12)
+        and not re.match(r"\s+(?:₽|rub)(?:\s|$)", text[match.end() :], re.IGNORECASE)
+    ):
         try:
-            day = day.replace(year=int(m[3] or day.year), day=int(m[1]), month=int(m[2]))
+            day = day.replace(
+                year=int(match[3] or day.year), day=int(match[1]), month=int(match[2])
+            )
         except ValueError:
-            return None
+            raise InvalidExpense("Check the date. Use DD.MM or DD.MM.YYYY.") from None
+        text = text[match.end() :].strip()
     if day > today():
-        return None
-    label = m[4]
-    cents = int(Decimal(m[5].replace(",", ".")) * 100)
-    if cents <= 0:
-        return None
-    cat = next(
-        (name for name, pattern in RULES.items() if re.search(pattern, label, re.IGNORECASE)),
-        "Other",
-    )
-    cur = db.execute(
-        """INSERT OR IGNORE INTO expenses(ref,day,title,cents,category,payer)
-                        VALUES (?,?,?,?,?,?)""",
-        (reference, str(day), label, cents, cat, payer),
-    )
-    return cur.lastrowid if cur.rowcount else 0
+        raise InvalidExpense("Choose today or a past date.")
+    if re.search(r"\b(?:total|subtotal)\b", text, re.IGNORECASE):
+        raise InvalidExpense("Leave out the total. Elay adds it up.")
+    if not text or "?" in text:
+        raise InvalidExpense("Try Expense cafe 350 or Expense 07.06 taxi 200.")
+    items = []
+    for number, line in enumerate(re.split(r"[;\n]", text), 1):
+        line = " ".join(line.split())
+        if not line:
+            continue
+        for label, amount in line_items(line, number):
+            if (
+                not 2 <= len(label) <= 80
+                or not any(c.isalpha() for c in label)
+                or re.search(r"(?<!\w)\d|\d$", label)
+                or re.match(r"^(?:kg|g|ml|liters?|pcs|packs?)\b", label, re.IGNORECASE)
+            ):
+                raise InvalidExpense(f"Check the name and amount on line {number}. Try cafe 350.")
+            cents = int(Decimal(amount.replace(",", ".")) * 100)
+            if cents <= 0:
+                raise InvalidExpense(f"Use a positive amount on line {number}.")
+            category = next(
+                (
+                    name
+                    for name, pattern in RULES.items()
+                    if re.search(pattern, label, re.IGNORECASE)
+                ),
+                "Other",
+            )
+            items.append((str(day), label, cents, category))
+            if len(items) > 10:
+                raise InvalidExpense("Split the list into messages of up to 10 expenses each.")
+    if not items:
+        raise InvalidExpense("Try Expense cafe 350.")
+    return items
+
+
+def record_batch(db, text, *, sent_at, reference, payer):
+    # Keep the pre-batch reference for item one, including cancelled expenses.
+    if db.execute("SELECT 1 FROM expenses WHERE ref=?", (reference,)).fetchone():
+        return []
+    items = parse_batch(text, sent_at)
+    saved = []
+    for index, item in enumerate(items):
+        ref = f"{reference}:{index}" if index else reference
+        cur = db.execute(
+            """INSERT INTO expenses(ref,day,title,cents,category,payer) VALUES (?,?,?,?,?,?)""",
+            (ref, *item, payer),
+        )
+        saved.append((cur.lastrowid, *item[1:]))
+    return saved
 
 
 def current_month(db, day):

@@ -25,6 +25,7 @@ from elay_home.household.shopping import add_items, bought, bought_by_name
 from elay_home.settings import DEFAULT_FEATURES, FEATURES, NAMES, ZONE
 from elay_home.storage import can_configure, enabled, get, set_features, today
 
+EXPENSE_COMMAND = re.compile(r"^expenses?(?:\s+|:\s*)", re.IGNORECASE)
 ACTION_FEATURE = {
     action: section
     for section, actions in {
@@ -128,16 +129,23 @@ def finish(db, i, stop=False):
 def expense(db, msg, text):
     payer = NAMES[get(db, "family").split().index(str(msg["from"]["id"]))]
     reference = f"{msg['chat']['id']}:{msg['message_id']}"
-    i = expenses.record(db, text, sent_at=msg["date"], reference=reference, payer=payer)
-    if not i:
-        return card(
-            "Already recorded." if i == 0 else "Try Expense cafe 350 or Expense 07.06 taxi 200."
+    try:
+        rows = expenses.record_batch(
+            db, text, sent_at=msg["date"], reference=reference, payer=payer
         )
-    title, cents, cat = expenses.details(db, i)
-    return card(
-        f"Recorded #{i} · {title}\n{money(cents)} · {cat}",
-        [[("Change category", "category:" + str(i))], [("Summary", "summary")]],
-    )
+    except expenses.InvalidExpense as error:
+        return card(f"Nothing saved. {error}", [[("Log expense", "expense")]])
+    if not rows:
+        return card("Already recorded.")
+    lines, choices = [], []
+    for i, title, cents, cat in rows:
+        lines.append(f"Recorded #{i} · {title}\n{money(cents)} · {cat}")
+        label = "Change category" if len(rows) == 1 else f"Change category #{i}"
+        choices.append((label, f"category:{i}"))
+    if len(rows) > 1:
+        lines.append(f"Total · {money(sum(row[2] for row in rows))}")
+    buttons = [choices[i : i + 2] for i in range(0, len(choices), 2)]
+    return card("\n".join(lines), buttons + [[("Summary", "summary")]])
 
 
 def button(db, uid, code):
@@ -174,7 +182,7 @@ def button(db, uid, code):
         hints = {
             "new": "Reply with the task and schedule, e.g. tomorrow 11:00 Water plants or me daily 09:00 Check mail.",
             "buy": "Reply with the items, e.g. milk, bread.",
-            "expense": "Reply with the purchase and amount in RUB, e.g. cafe 350.",
+            "expense": "Reply with up to 10 expenses in RUB. Use one per line or send 250 cafe 600 taxi.",
         }
         return drafts.step(db, uid, {}, "input-" + code, hints[code])
     m = re.fullmatch(r"(category|assign|bought|done):([0-9]+)", code)
@@ -246,7 +254,6 @@ def handle(db, msg):
         text = rest.strip() if cmd == "/do" else cmd
 
     uid = msg["from"]["id"]
-    text = " ".join(text.split())
     reply = msg.get("reply_to_message") or {}
     draft = drafts.load(db, uid)
     if (
@@ -264,8 +271,16 @@ def handle(db, msg):
             "input-expense": "Expense ",
             "input-food": "Food day ",
         }[draft["stage"]]
-        text = prefix + text
+        if draft["stage"] != "input-expense" or not EXPENSE_COMMAND.match(text):
+            text = prefix + text
         drafts.discard(db, uid)
+    # Keep line breaks until expenses have been routed, including replies to Log expense.
+    batch = EXPENSE_COMMAND.match(text)
+    if batch:
+        if "expenses" not in enabled(db):
+            return disabled()
+        return expense(db, msg, text[batch.end() :])
+    text = " ".join(text.split())
     low = text.casefold()
     code = {
         "/menu": "home",
@@ -316,10 +331,6 @@ def handle(db, msg):
         else:
             bought_by_name(db, m[2])
         return shopping(db)
-    if low.startswith("expense "):
-        if "expenses" not in active:
-            return disabled()
-        return expense(db, msg, text[8:])
     b = re.fullmatch(r"birthday ([^?]{1,60}) ([0-9]{1,2})\.([0-9]{1,2})", text, re.IGNORECASE)
     if b:
         if "birthdays" not in active:

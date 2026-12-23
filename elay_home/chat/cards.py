@@ -29,7 +29,7 @@ HELP = {
     "Rotate 18:00 Do dishes\nTasks · My tasks · Done 1 · Stop 1\nDates use YYYY-MM-DD.",
     "shopping": "Buy bread, apples\nBought bread · Shopping list",
     "meals": "Meals · Basket",
-    "expenses": "Expense cafe 350\nSummary · Expenses · Undo expense 1\nAmounts are in RUB.",
+    "expenses": "Expense cafe 350\nExpenses 250 cafe 600 taxi\nSummary · Expenses · Undo expense 1\nUp to 10 items in RUB.",
     "birthdays": "Birthday Alex 07.06 (day.month)\nBirthdays · Gift 1 bought",
     "feeding": "First foods · Food day Pear, Oats\nAdd your own days, then tap Start plan.",
 }

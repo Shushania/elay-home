@@ -145,6 +145,7 @@ class FeatureTests(HouseholdTestCase):
             "Bought rice",
             "Shopping list",
             "Expense tea 150",
+            "Expenses\ntea 150\ntaxi 230",
             "Undo expense 1",
             "Summary",
             "Expenses",

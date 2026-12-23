@@ -192,6 +192,52 @@ class EnglishTest(HouseholdTestCase):
         self.send("Undo expense 1")
         self.assertNotIn("350", self.send("Summary"))
 
+    def test_multiple_bills_and_independent_changes(self):
+        command = "Expenses 415,25 electricity 560.50 water bill"
+        receipt = self.send(command, user=2, message_id=71)
+        self.assertIn("Total · 975.75 RUB", receipt)
+        self.assertEqual(receipt.count("· Home"), 2)
+        self.assertEqual(
+            self.db.execute("SELECT title,cents,payer FROM expenses ORDER BY id").fetchall(),
+            [("electricity", 41525, "Sam"), ("water bill", 56050, "Sam")],
+        )
+        self.tap("Change category #2", user=2)
+        self.tap("Other", user=2)
+        self.assertIn("Other · 560.50", self.send("Summary"))
+        self.send("Undo expense 1")
+        self.assertIn("Already recorded", self.send(command, user=2, message_id=71))
+        self.assertIn("Total · 560.50 RUB", self.send("Summary"))
+
+    def test_expense_button_preserves_line_breaks_and_shared_date(self):
+        for text in ("125,10 cafe 220 taxi", "Expenses:\ncafe 125.10\ntaxi 220"):
+            self.send("/menu")
+            self.tap("Log expense")
+            receipt = self.send(text, reply_to_message=self.last)
+            self.assertIn("Total · 345.10 RUB", receipt)
+        self.send("/do@demo Expense 07.06.2020\ncoffee 120;rent 900")
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM expenses WHERE day='2020-06-07'").fetchone()[0], 2
+        )
+        self.assertIn("Home", self.send("Expense 12.05 RUB electricity"))
+
+    def test_invalid_lists_never_partially_save(self):
+        for text, reason in [
+            ("cafe 150\ntaxi", "Line 2"),
+            ("cafe 220 taxi 300", "Line 1"),
+            ("100 milk 2 packs", "line 1"),
+            ("50 cafe 60", "line 1"),
+            ("cafe 250\nTotal 250", "total"),
+            ("31.02.2020\ncafe 100", "date"),
+            ("cafe 100\ntaxi 0", "positive"),
+            ("milk 100\n" * 11, "10 expenses"),
+        ]:
+            answer = self.send("Expense " + text)
+            self.assertIn("Nothing saved", answer, text)
+            self.assertIn(reason, answer, text)
+        self.send("350 cafe 600 taxi")
+        self.assertFalse(self.db.execute("SELECT id FROM expenses").fetchall())
+        self.assertEqual(self.send("Expenses\n" + "milk 100\n" * 10).count("Recorded #"), 10)
+
     def test_birthdays_and_notifications(self):
         now = datetime.now(ZONE).replace(hour=13, minute=5)
         upcoming = now + timedelta(days=7)

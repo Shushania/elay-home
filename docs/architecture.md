@@ -42,7 +42,7 @@ Member order matters. New invitations append to the existing order. Reordering i
 
 ## What happens after a lost connection?
 
-The polling loop stores its offset in the same SQLite transaction as the update. A chat ID and message ID identify each expense. Replaying a message cannot create a second expense, but sending the same words again in a new message can.
+The polling loop stores its offset in the same SQLite transaction as the update. The ledger validates the entire expense list before inserting any rows. The first item keeps the original chat and message ID reference. Further items append their position. Replaying the same message skips the entire list, even if an item has since been cancelled. Sending the same words in a new message creates a new list.
 
 [Reminders](../elay_home/telegram/reminders.py) check group membership before delivery and mark a reminder sent only after Telegram accepts the send. SQLite and the Telegram API cannot commit together. A lost acknowledgement can cause a repeat notification. The tests exercise failures using a [fake Telegram transport](../tests/support.py).
 

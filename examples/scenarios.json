@@ -66,6 +66,12 @@
     "contains": "Dining · 350 RUB"
   },
   {
+    "intent": "Record two bills in one message",
+    "person": 2,
+    "message": "Expenses 415,25 electricity 560.50 water bill",
+    "contains": "Total · 975.75 RUB"
+  },
+  {
     "intent": "Save a June 7 birthday",
     "person": 1,
     "message": "Birthday Alex 07.06",
