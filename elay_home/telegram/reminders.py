@@ -13,7 +13,7 @@ def notify_tasks(db, api, group, thread, allowed, now):
     rows = tasks.due(db, now)
     if not rows or not thread or not members_ok(api, group, allowed):
         return
-    body, keys = cards.task_list(db, None, "remind", selected=rows)
+    body, keys = cards.task_list(db, None, "remind", selected=rows, day=now.date())
     api(
         "sendMessage",
         chat_id=group,

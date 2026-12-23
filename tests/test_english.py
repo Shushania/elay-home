@@ -38,6 +38,86 @@ class EnglishTest(HouseholdTestCase):
         self.assertIn("Jay", self.send("Expenses", user=2))
         self.assertIsNone(self.send("Expenses", user=4))
 
+    def test_grouped_tasks_preserve_actions_and_literal_titles(self):
+        self.household(["Robin", "Sam", "Jay"])
+        limit = storage.today() + timedelta(days=4)
+        self.send("Task Sam daily 09:00 Water plants")
+        self.send(f"Task Jay daily 09:00 Pick up parcel until {limit}")
+        self.send("Task tomorrow 09:00 Pick up parcel")
+        self.send("Task Robin tomorrow 09:00 🎈 **Party** <&> #99")
+        self.send("Rotate 09:00 Wash towels")
+        body = self.send("Tasks")
+        self.assertEqual(body.count("09:00"), 1)
+        self.assertIn("• Pick up parcel\n   #3 · Shared", body)
+        self.assertIn("• Pick up parcel\n   #2 · Jay ·", body)
+        self.assertIn("• 🎈 **Party** <&> #99\n   #4 · Robin", body)
+        self.assertLess(body.index("#3 ·"), body.index("#2 ·"))
+        keys = self.last["reply_markup"]["inline_keyboard"]
+        self.assertEqual(
+            [r[0]["callback_data"] for r in keys[:5]],
+            ["done:3", "done:4", "done:2", "done:1", "done:5"],
+        )
+        text, options = cards.task_list(self.db, 1)
+        self.assertEqual(text, body)
+        self.assertEqual(
+            self.headings(text, options),
+            [
+                "Tasks · 5",
+                "📅 One-time tasks",
+                "⏳ Daily with a deadline",
+                "🔁 Daily until done",
+                "🔄 Taking turns",
+            ],
+        )
+        self.tap("Assign #3")
+        self.tap("Sam")
+        self.assertIn("#3 · Sam", self.send("My tasks", user=2))
+        self.tap("✓ Done #3", user=2)
+        self.assertEqual({r[0] for r in tasks.opened(self.db)}, {1, 2, 4, 5})
+
+    @staticmethod
+    def headings(text, options):
+        raw = text.encode("utf-16-le")
+        return [
+            raw[e["offset"] * 2 : (e["offset"] + e["length"]) * 2].decode("utf-16-le")
+            for e in options["entities"]
+        ]
+
+    def test_agenda_keeps_first_eight_by_time_and_buttons_by_id(self):
+        day = str(storage.today())
+        for i in range(8):
+            tasks.save(self.db, f"Chore {i}", 1, day, "17:00", None, "1")
+        tasks.save(self.db, "Collect parcel", 0, day, "11:30", None, "1")
+        body = self.send("My tasks")
+        self.assertIn("#9 · Robin", body)
+        self.assertNotIn("Chore 7", body)
+        self.tap("Next ›")
+        self.assertIn("Chore 7", self.last["text"])
+        self.assertNotIn("Collect parcel", self.last["text"])
+        self.tap("‹ Back")
+        self.assertEqual(self.last["text"], body)
+        text, options = cards.digest(self.db)
+        self.assertEqual(self.headings(text, options)[1:], ["🕒 11:30", "🕒 17:00"])
+        self.assertEqual(text.count("17:00"), 1)
+        self.assertIn("See All tasks for more.", text)
+        keys = options["reply_markup"]["inline_keyboard"]
+        self.assertEqual(keys[0][0]["callback_data"], "done:9")
+        self.assertFalse(any(b["callback_data"].startswith("today:") for r in keys for b in r))
+
+    def test_deadlines_across_years_and_expired_reminders(self):
+        day = datetime(2030, 12, 31, 12, tzinfo=ZONE)
+        tasks.save(self.db, "Last call", 1, "2030-12-29", "10:00", "2030-12-31", "2")
+        tasks.save(self.db, "Post mail", 0, "2031-01-02", "10:00", None, "1")
+        tasks.save(self.db, "Old errand", 0, "2030-12-30", "08:00", None, "all")
+        text = cards.task_list(self.db, 1, day=day.date())[0]
+        self.assertIn("Past due", text)
+        self.assertIn("2 Jan 2031", text)
+        self.assertEqual(text.count("10:00"), 1)
+        reminders.notify_tasks(self.db, self.api, -1, 7, {"1", "2"}, day)
+        self.assertIn("last day", self.last["text"])
+        self.assertNotIn("Old errand", self.last["text"])
+        self.assertNotIn("Post mail", self.last["text"])
+
     def test_paginated_assignment(self):
         self.household(["Robin", "Sam", "Jay", "Mia", "Jon", "Tom", "Eva", "Kim", "Lia", "Moe"])
         self.send("Task tomorrow Collect parcel")

@@ -1,5 +1,7 @@
 """Build the English cards and keyboards shared by both interfaces."""
 
+from datetime import date
+
 from elay_home.chat import drafts
 from elay_home.chat.drafts import markup
 from elay_home.household import basket, expenses, gifts, tasks
@@ -9,6 +11,8 @@ from elay_home.storage import today
 
 CATEGORIES = expenses.EDITABLE
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+TASK_MODES = {0: "Once", 1: "Daily", tasks.ROTATE: "Taking turns"}
 LUNCHES = tuple(name for name, items in basket.LUNCHES)
 
 MENU = ("‹ Menu", "home")
@@ -55,33 +59,133 @@ def page(items, number, action):
     return items[(number - 1) * 8 : number * 8], [nav] if nav else []
 
 
-def task_list(db, uid, view="tasks", number=1, selected=None):
+def _date_label(value, day):
+    target = date.fromisoformat(value)
+    year = f" {target.year}" if day.year != target.year else ""
+    return f"{target.day} {MONTHS[target.month - 1]}{year}"
+
+
+def _deadline(row):
+    return row[6] if row[2] else row[3]
+
+
+def _past_due(row, day):
+    deadline = _deadline(row)
+    return bool(deadline and deadline < str(day))
+
+
+def _section(row, day, agenda, common_time):
+    if _past_due(row, day):
+        return "⚠️ Past due · reminders ended"
+    if agenda:
+        return "" if common_time else "🕒 " + row[4]
+    if row[2] == tasks.ROTATE:
+        return "🔄 Taking turns"
+    if not row[2]:
+        return "📅 One-time tasks"
+    return "⏳ Daily with a deadline" if row[6] else "🔁 Daily until done"
+
+
+def _task_details(row, day, agenda, common_time):
+    i, _, daily, start, clock, _, end, owner = row
+    details = [f"#{i}", tasks.owners()[owner]]
+    if agenda:
+        details.append(TASK_MODES[daily])
+    if not daily and (not agenda or start != str(day)):
+        details.append(_date_label(start, day))
+    if daily and start > str(day) and start != end:
+        details.append("from " + _date_label(start, day))
+    if end:
+        details.append("last day" if end == str(day) else "through " + _date_label(end, day))
+    if not common_time and not agenda and not _past_due(row, day):
+        details.append(clock)
+    return "   " + " · ".join(details)
+
+
+def _bold_headings(lines, headings):
+    # Telegram counts UTF-16 code units. Labels are literal text, never markup.
+    entities = []
+    offset = 0
+    for index, line in enumerate(lines):
+        width = len(line.encode("utf-16-le")) // 2
+        if index in headings:
+            entities.append({"type": "bold", "offset": offset, "length": width})
+        offset += width + 1
+    return entities
+
+
+def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
+    day = day or today()
+    agenda = view in ("today", "remind")
     rows = tasks.opened(db) if selected is None else selected
     if view == "mine":
-        rows = [r for r in rows if r[7] == tasks.who(db, uid)]
-    rows, nav = page(rows, number, view)
-    lines = [{"tasks": "Tasks", "mine": "My tasks", "today": "Today", "remind": "Reminder"}[view]]
-    buttons = []
-    for i, label, daily, start, clock, _, end, owner in rows:
-        mode = "Taking turns" if daily == tasks.ROTATE else "Daily" if daily else start
+        owner = tasks.who(db, uid)
+        rows = [r for r in rows if r[7] == owner]
+
+    def order(row):
+        deadline = _deadline(row) or "9999-12-31"
+        if agenda:
+            return _past_due(row, day), row[4], deadline, row[0]
+        return deadline, row[4], row[0]
+
+    total = len(rows)
+    rows, nav = page(sorted(rows, key=order), number, view)
+    title = {
+        "tasks": "Tasks",
+        "mine": "My tasks",
+        "today": "Good morning!\nToday",
+        "remind": "Reminder",
+    }[view]
+    lines = [f"{title} · {total}"]
+    headings = {0}
+    actions = [("＋ New task", "new"), ("My tasks", "mine"), ("All tasks", "tasks")]
+
+    def buttons_for(i):
+        return [(f"✓ Done #{i}", f"done:{i}"), (f"Assign #{i}", f"assign:{i}")]
+
+    # Keep a single open task compact, including the receipt after creation.
+    if total == 1 and not agenda and not _past_due(rows[0], day):
+        i, label, daily, start, clock, _, end, owner = rows[0]
+        mode = TASK_MODES[daily] if daily else _date_label(start, day)
         if end:
-            mode += " through " + end
-        lines.append(f"#{i} · {tasks.owners()[owner]} · {mode} at {clock}\n{label}")
-        buttons.append([(f"✓ Done #{i}", "done:" + str(i)), (f"Assign #{i}", "assign:" + str(i))])
+            mode += " through " + _date_label(end, day)
+        text = f"{title}\n#{i} · {tasks.owners()[owner]} · {mode} at {clock}\n{label}"
+        return card(text, [buttons_for(i), actions])
+
+    times = {r[4] for r in rows if not _past_due(r, day)}
+    common_time = len(times) == 1
+    if common_time:
+        lines.append("🔔 Reminders at " + times.pop())
+    groups = {}
+    for row in rows:
+        section = _section(row, day, agenda, common_time)
+        groups.setdefault(section, []).append(row)
+    buttons = []
+    for section, items in groups.items():
+        lines.append("")
+        if section:
+            headings.add(len(lines))
+            lines.append(section)
+        for row in items:
+            i, label = row[:2]
+            lines.extend(["• " + label, _task_details(row, day, agenda, common_time)])
+            buttons.append(buttons_for(i))
     if not rows:
         lines.append("Nothing pending.")
-    return card(
-        "\n".join(lines),
-        buttons + nav + [[("＋ New task", "new"), ("My tasks", "mine"), ("All tasks", "tasks")]],
-    )
+    if agenda and nav:
+        lines.append("\nSee All tasks for more.")
+        nav = []
+    text, options = card("\n".join(lines), buttons + nav + [actions])
+    options["entities"] = _bold_headings(lines, headings)
+    return text, options
 
 
 def digest(db):
-    d = str(today())
+    day = today()
+    d = str(day)
     rows = [r for r in tasks.opened(db) if r[3] <= d and (not r[6] or r[6] >= d)]
-    text, keys = task_list(db, None, "today", selected=rows[:8])
-    extra = " · see All tasks for more" if len(rows) > 8 else ""
-    return f"Good morning!\n{text}{extra}\nShopping list · {len(entries(db))} items", keys
+    text, keys = task_list(db, None, "today", selected=rows, day=day)
+    return f"{text}\n\nShopping list · {len(entries(db))} items", keys
 
 
 def shopping(db, number=1):

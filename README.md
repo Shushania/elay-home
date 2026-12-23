@@ -84,7 +84,9 @@ Joining the Telegram group alone does not enroll anyone. A membership mismatch p
 | `Expense cafe 350` → `Summary` | See category totals in RUB and warnings at 90% of a configured limit. Use **Change category** or `Undo expense 1`. |
 | `Birthday Alex 07.06` | Save June 7. Elay reminds you about gifts 14, 7 and 3 days ahead. `Gift 1 bought` keeps the birthday. |
 
-Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft belongs to its creator for 15 minutes. Everyone in the group can see everything in the topic. Use the actual item numbers in your chat. English task dates are YYYY-MM-DD, birthday and optional expense dates are day.month. The sample meal plan is fixed. Prices and spending are manual. Elay never pays, orders groceries or connects to a bank.
+**All tasks** and **My tasks** group one-time tasks, daily reminders and rotating chores. The owner and deadline appear below each task. When every reminder on the page has the same time, Elay shows it once at the top. Match the task number to **Done** or **Assign** below the list.
+
+Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft belongs to its creator for 15 minutes. Everyone in the group can see everything in the topic. Use the actual item numbers in your chat. Enter task dates as YYYY-MM-DD and birthday and optional expense dates as day.month. The sample meal plan is fixed. Prices and spending are manual. Elay never pays, orders groceries or connects to a bank.
 
 ## What stays on the host?
 
