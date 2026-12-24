@@ -32,6 +32,8 @@ class HouseholdTestCase(unittest.TestCase):
         if method == "answerCallbackQuery":
             return True
         if method in ("sendMessage", "editMessageText"):
+            self.method = method
+            self.entities = payload.get("entities", [])
             self.assertEqual(str(payload["chat_id"]), "-1")
             if method == "sendMessage":
                 self.assertEqual(payload["message_thread_id"], 7)

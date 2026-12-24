@@ -3,7 +3,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from elay_home.chat import drafts, first_foods
+from elay_home.chat import drafts, feedback_ui, first_foods
 from elay_home.chat.cards import (
     CATEGORIES,
     DAYS,
@@ -15,8 +15,10 @@ from elay_home.chat.cards import (
     feature_picker,
     help_card,
     home,
+    mention_owners,
     money,
     shopping,
+    spending_review,
     task_list,
     totals,
 )
@@ -32,9 +34,10 @@ ACTION_FEATURE = {
         "tasks": ("tasks", "mine", "new", "assign", "done"),
         "shopping": ("shopping", "buy", "bought"),
         "meals": ("meals", "basket", "cart"),
-        "expenses": ("expenses", "summary", "expense", "category"),
+        "expenses": ("expenses", "summary", "expense", "category", "history"),
         "birthdays": ("birthdays",),
         "feeding": ("feeding",),
+        "feedback": ("feedback",),
     }.items()
     for action in actions
 }
@@ -112,7 +115,7 @@ def new_task(db, uid, text, stamp):
     new = [r for r in tasks.opened(db) if r[0] == number]
     if not new:
         return card("That task is already open.", [[("All tasks", "tasks")]])
-    return task_list(db, uid, selected=new)
+    return task_list(db, uid, selected=new, announce=True)
 
 
 def finish(db, i, stop=False):
@@ -120,10 +123,16 @@ def finish(db, i, stop=False):
     if not row:
         return card("Already closed or missing.")
     msg = f"Stopped #{i}." if stop else f"Done #{i} · {row[1]}"
+    positions = []
     if nxt:
         number, other = nxt
-        msg += f"\nNext turn · {tasks.owners()[other]} tomorrow at {row[4]} (#{number}). Send Stop {number} to end."
-    return card(msg, [[("All tasks", "tasks")]])
+        msg += "\nNext turn · "
+        positions.append((other, len(msg)))
+        msg += (
+            f"{tasks.owners()[other]} tomorrow at {row[4]} (#{number}). Send Stop {number} to end."
+        )
+    response = card(msg, [[("All tasks", "tasks")]])
+    return mention_owners(db, response, positions) if positions else response
 
 
 def expense(db, msg, text):
@@ -144,6 +153,9 @@ def expense(db, msg, text):
         choices.append((label, f"category:{i}"))
     if len(rows) > 1:
         lines.append(f"Total · {money(sum(row[2] for row in rows))}")
+    for category, spent, limit in expenses.limit_alerts(db, today(), {r[3] for r in rows}):
+        status = "limit reached" if spent >= limit else "near limit"
+        lines.append(f"{category} · {status} · {money(spent)} / {money(limit)}")
     buttons = [choices[i : i + 2] for i in range(0, len(choices), 2)]
     return card("\n".join(lines), buttons + [[("Summary", "summary")]])
 
@@ -160,6 +172,10 @@ def button(db, uid, code):
         return feature_picker(db, uid)
     if action == "feeding":
         return first_foods.button(db, uid, code)
+    if action == "feedback":
+        return feedback_ui.button(db, uid, code)
+    if action == "history":
+        return spending_review(db, code)
     nav = re.fullmatch(r"(tasks|mine|shopping|expenses|summary)(?::([0-9]+))?", code)
     if nav:
         view = nav[1]
@@ -237,9 +253,11 @@ def button(db, uid, code):
         drafts.discard(db, uid)
         i = draft["number"]
         if draft["stage"] == "assign" and value in tasks.owners():
-            if not tasks.assign(db, i, value):
+            previous = next((r[7] for r in tasks.opened(db) if r[0] == i), None)
+            if previous is None or not tasks.assign(db, i, value):
                 return card("Task changed. Refresh your list.")
-            return task_list(db, uid)
+            current = [r for r in tasks.opened(db) if r[0] == i]
+            return task_list(db, uid, selected=current, announce=previous != value)
         if draft["stage"] == "category" and value in map(str, range(len(CATEGORIES))):
             dest = expenses.EDITABLE[int(value)]
             result = expenses.change_category(db, i, dest, draft["previous"])
@@ -259,7 +277,10 @@ def handle(db, msg):
         cmd, _, tag = head.lower().partition("@")
         if tag and tag != get(db, "botname"):
             return None
-        text = rest.strip() if cmd == "/do" else cmd
+        if cmd in ("/idea", "/ideas"):
+            text = "Idea " + rest.strip() if rest.strip() else "Ideas"
+        else:
+            text = rest.strip() if cmd == "/do" else cmd
 
     uid = msg["from"]["id"]
     via_add_items = False
@@ -274,6 +295,10 @@ def handle(db, msg):
         and reply.get("message_thread_id") == msg["message_thread_id"]
         and draft.get("prompt") == reply.get("message_id")
     ):
+        if draft["stage"] == "input-feedback":
+            if "feedback" not in enabled(db):
+                return disabled()
+            return feedback_ui.save(db, uid, draft, text, reply=True)
         prefix = {
             "input-new": "Task ",
             "input-buy": "Buy ",
@@ -286,6 +311,18 @@ def handle(db, msg):
         elif draft["stage"] != "input-expense" or not EXPENSE_COMMAND.match(text):
             text = prefix + text
         drafts.discard(db, uid)
+    if text.lower() in ("ideas", "issues", "feedback", "ideas archive"):
+        return button(
+            db, uid, "feedback:archive:1" if text.lower() == "ideas archive" else "feedback"
+        )
+    note = re.fullmatch(r"(idea|issue)(?:[:\s]+(.*))?", text, re.IGNORECASE | re.DOTALL)
+    if note:
+        if "feedback" not in enabled(db):
+            return disabled()
+        category = note[1].lower()
+        if not note[2]:
+            return button(db, uid, "feedback:" + category)
+        return feedback_ui.save(db, uid, {"kind": "feedback", "category": category}, note[2])
     purchase = re.fullmatch(r"(buy|bought)[:\s]+([^?]+)", text, re.IGNORECASE)
     if purchase:
         if "shopping" not in enabled(db):
@@ -331,6 +368,10 @@ def handle(db, msg):
         "my tasks": "mine",
         "shopping list": "shopping",
         "summary": "summary",
+        "spending review": "history",
+        "where to save": "history",
+        "last month": "history:last:0",
+        "my spending": "history:now:" + tasks.who(db, uid),
         "expenses": "expenses",
         "meals": "meals",
         "basket": "basket",

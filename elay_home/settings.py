@@ -21,6 +21,7 @@ FEATURES = {
     "birthdays": "Birthdays & gifts",
     "feeding": "First foods",
     "digest": "Morning digest",
+    "feedback": "Ideas & issues",
 }
 # Legacy households keep their current sections. New modules require opt-in.
 DEFAULT_FEATURES = ("tasks", "shopping", "meals", "expenses", "birthdays", "digest")

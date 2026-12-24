@@ -61,7 +61,13 @@ def deliver(db, api):
     day = str(now.date())
     if 7 <= now.hour < 12 and get(db, "digest") != day:
         digest = cards.digest(db)
-        if not digest or not members_ok(api, group, allowed):
+        if not digest:
+            selected = enabled(db)
+            if "digest" in selected and selected.intersection({"tasks", "shopping", "feeding"}):
+                with db:
+                    put(db, "digest", day)
+            return
+        if not members_ok(api, group, allowed):
             return
         text, keys = digest
         api(

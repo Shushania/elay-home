@@ -4,10 +4,17 @@ from datetime import date
 
 from elay_home.chat import drafts
 from elay_home.chat.drafts import markup
-from elay_home.household import basket, expenses, feeding, gifts, tasks
+from elay_home.household import (
+    basket,
+    expenses,
+    feeding,
+    gifts,
+    spending_history,
+    tasks,
+)
 from elay_home.household.shopping import add_items, entries
 from elay_home.settings import FEATURES, LIMITS, NAMES
-from elay_home.storage import can_configure, enabled, today
+from elay_home.storage import can_configure, enabled, get, today
 
 CATEGORIES = expenses.EDITABLE
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -23,15 +30,17 @@ HOME = {
     "expenses": [("Expenses", "expenses"), ("Log expense", "expense")],
     "birthdays": [("Birthdays", "birthdays")],
     "feeding": [("🥄 First foods", "feeding")],
+    "feedback": [("💡 Ideas & issues", "feedback")],
 }
 HELP = {
     "tasks": "Task tomorrow 11:00 Collect parcel\nTask me daily 09:00 Water plants\n"
     "Rotate 18:00 Do dishes\nTasks · My tasks · Done 1 · Stop 1\nDates use YYYY-MM-DD.",
     "shopping": "Buy bread, apples\nBought bread · Shopping list",
     "meals": "Meals · Basket",
-    "expenses": "Expense cafe 350\nExpenses 250 cafe 600 taxi\nSummary · Expenses · Undo expense 1\nUp to 10 items in RUB.",
+    "expenses": "Expense cafe 350\nExpenses 250 cafe 600 taxi\nSummary · Expenses · Undo expense 1\nSpending review · My spending · Last month\nUp to 10 items in RUB.",
     "birthdays": "Birthday Alex 07.06 (day.month)\nBirthdays · Gift 1 bought",
     "feeding": "First foods · Food day Pear, Oats\nAdd your own days, then tap Start plan.",
+    "feedback": "Ideas · Idea Add prices · Issue Small buttons · Ideas archive",
 }
 
 
@@ -144,7 +153,33 @@ def _bold_headings(lines, headings):
     return entities
 
 
-def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
+def mention_owners(db, response, positions):
+    """Link the first generated name per assignee, never a name in a task title."""
+    text, options = response
+    members = dict(enumerate(get(db, "family").split(), 1))
+    seen = set()
+    for owner, start in positions:
+        if owner == "all" or owner in seen:
+            continue
+        member = members.get(int(owner))
+        if not member or not member.isdecimal():
+            continue
+        seen.add(owner)
+        name = tasks.owners()[owner]
+        options.setdefault("entities", []).append(
+            {
+                "type": "text_link",
+                "url": "tg://user?id=" + member,
+                "offset": len(text[:start].encode("utf-16-le")) // 2,
+                "length": len(name.encode("utf-16-le")) // 2,
+            }
+        )
+    if seen:
+        options["entities"].sort(key=lambda e: e["offset"])
+    return response
+
+
+def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None, announce=False):
     day = day or today()
     agenda = view in ("today", "remind")
     rows = tasks.opened(db) if selected is None else selected
@@ -179,8 +214,10 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
         mode = TASK_MODES[daily] if daily else _date_label(start, day)
         if end:
             mode += " through " + _date_label(end, day)
-        text = f"{title}\n#{i} · {tasks.owners()[owner]} · {mode} at {clock}\n{label}"
-        return card(text, [buttons_for(i), actions])
+        prefix = f"{title}\n#{i} · "
+        text = f"{prefix}{tasks.owners()[owner]} · {mode} at {clock}\n{label}"
+        response = card(text, [buttons_for(i), actions])
+        return mention_owners(db, response, [(owner, len(prefix))]) if announce else response
 
     times = {r[4] for r in rows if not _past_due(r, day)}
     common_time = len(times) == 1
@@ -191,6 +228,7 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
         section = _section(row, day, agenda, common_time)
         groups.setdefault(section, []).append(row)
     buttons = []
+    positions = []
     for section, items in groups.items():
         lines.append("")
         if section:
@@ -198,7 +236,11 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
             lines.append(section)
         for row in items:
             i, label = row[:2]
-            lines.extend(["• " + label, _task_details(row, day, agenda, common_time)])
+            lines.append("• " + label)
+            if view == "remind" or announce:
+                start = sum(len(line) + 1 for line in lines) + len(f"   #{i} · ")
+                positions.append((row[7], start))
+            lines.append(_task_details(row, day, agenda, common_time))
             buttons.append(buttons_for(i))
     if not rows:
         lines.append("Nothing pending.")
@@ -207,6 +249,8 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None):
         nav = []
     text, options = card("\n".join(lines), buttons + nav + [actions])
     options["entities"] = _bold_headings(lines, headings)
+    if positions:
+        return mention_owners(db, (text, options), positions)
     return text, options
 
 
@@ -217,14 +261,16 @@ def digest(db):
     day = today()
     d = str(day)
     lines, buttons = [], []
-    if "shopping" in selected:
-        lines.append(f"Shopping list · {len(entries(db))} items")
+    if "shopping" in selected and (items := entries(db)):
+        lines.append(f"Shopping list · {len(items)} {'item' if len(items) == 1 else 'items'}")
         buttons.append([("Shopping list", "shopping")])
     if "feeding" in selected and (menu := feeding.digest(db)):
         lines.append(menu)
         buttons.append([("🥄 First foods", "feeding")])
+    rows = []
     if "tasks" in selected:
         rows = [r for r in tasks.opened(db) if r[3] <= d and (not r[6] or r[6] >= d)]
+    if rows:
         text, keys = task_list(db, None, "today", selected=rows, day=day)
         keys["reply_markup"]["inline_keyboard"][-1:-1] = markup(buttons)["reply_markup"][
             "inline_keyboard"
@@ -270,8 +316,70 @@ def totals(db, number=1, details=False):
                 lines.append(
                     title + " · " + money(n) + (" / " + money(limit) if limit else "") + note
                 )
-        buttons.append([("Expenses", "expenses")])
+        buttons.append([("Expenses", "expenses"), ("Spending review", "history")])
     return card("\n".join(lines), buttons + [[("Log expense", "expense")]])
+
+
+TIPS = {
+    "Dining": "Try replacing one order with a meal from the weekly plan.",
+    "Groceries": "Check the pantry for duplicates before ordering.",
+    "Leisure": "Try one free outing before booking another paid event.",
+    "Gifts": "Set a shared amount for upcoming gifts before shopping.",
+}
+
+
+def spending_review(db, code):
+    parts = code.split(":")[1:] or ["now", "0"]
+    if (
+        len(parts) not in (2, 3)
+        or parts[0] not in ("now", "last")
+        or not all(p.isdecimal() and len(p) <= 8 for p in parts[1:])
+    ):
+        return card("Refresh the summary.")
+    period, slot = parts[:2]
+    index = int(slot)
+    if index > len(NAMES):
+        return card("Refresh the summary.")
+    payer = NAMES[index - 1] if index else None
+    day = spending_history.previous(today()) if period == "last" else today()
+    result = spending_history.review(db, day, TIPS, payer)
+    lines = [
+        f"Spending review · {payer or 'Household'} · {day:%Y-%m-%d}",
+        "Total · " + money(sum(result.totals.values())),
+    ]
+    lines.extend(f"{cat} · {money(amount)}" for cat, amount in result.totals.most_common())
+    if not result.count:
+        lines.append("No entries in this period.")
+    elif result.changes:
+        for item in result.changes[:3]:
+            lines.append(
+                f"\n{item.category} · up {money(item.difference)} from a median of "
+                f"{money(item.baseline)} over {item.months} months.\n{TIPS[item.category]}"
+            )
+    elif not result.comparable:
+        lines.append(
+            "A comparison needs records in the same category in at least two prior months."
+        )
+    else:
+        lines.append("No recurring increase meets the review thresholds.")
+    lines.append(
+        "\nBased on entries for matching days in the previous three months. "
+        "Missing months are skipped. A difference is not a savings forecast."
+    )
+    prefix = f"history:{period}"
+    people, nav = page(
+        list(enumerate(NAMES, 1)), int(parts[2]) if len(parts) == 3 else 1, f"{prefix}:{slot}"
+    )
+    choices = [(name, f"{prefix}:{i}") for i, name in people]
+    buttons = [
+        [
+            ("Household", f"{prefix}:0"),
+            ("This month", "history:now:" + slot),
+            ("Last month", "history:last:" + slot),
+        ]
+    ]
+    buttons.extend(choices[i : i + 2] for i in range(0, len(choices), 2))
+    return card("\n".join(lines), buttons + nav + [[("Summary", "summary")]])
 
 
 def calendar(db):

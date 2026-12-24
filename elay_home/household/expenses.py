@@ -4,8 +4,8 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from elay_home.settings import ZONE
-from elay_home.storage import today
+from elay_home.settings import LIMITS, ZONE
+from elay_home.storage import get, put, today
 
 RULES = {
     "Dining": r"cafe|café|restaurant|pizza|diner",
@@ -135,6 +135,24 @@ def details(db, number):
     return db.execute(
         "SELECT title,cents,category FROM expenses WHERE id=? AND cancelled=0", (number,)
     ).fetchone()
+
+
+def limit_alerts(db, day, categories):
+    """Report each configured threshold once per category and calendar month."""
+    for category in sorted(categories):
+        limit = LIMITS.get(category, 0) * 100
+        if not limit:
+            continue
+        spent = db.execute(
+            """SELECT COALESCE(SUM(cents),0) FROM expenses
+               WHERE cancelled=0 AND category=? AND day BETWEEN ? AND ?""",
+            (category, str(day.replace(day=1)), str(day)),
+        ).fetchone()[0]
+        level = 100 if spent >= limit else 90 if spent * 10 >= 9 * limit else 0
+        key = f"limit:{day:%Y-%m}:{category}"
+        if level > int(get(db, key, "0")):
+            put(db, key, level)
+            yield category, spent, limit
 
 
 def cancel(db, number):

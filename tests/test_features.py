@@ -56,6 +56,8 @@ class FeatureTests(HouseholdTestCase):
                     db.close()
 
     def test_all_valid_selections(self):
+        self.send("Buy rice")
+        self.send("Task today 10:00 Bring bag")
         for size in range(1, len(settings.FEATURES) + 1):
             for keys in combinations(settings.FEATURES, size):
                 if keys == ("digest",):
@@ -192,8 +194,42 @@ class FeatureTests(HouseholdTestCase):
             self.assertFalse(storage.get(self.db, "digest"))
             self.choose("shopping", "digest")
             reminders.deliver(self.db, self.api)
+            self.assertIsNone(self.last)
+            shopping.add_items(self.db, "tea")
+            reminders.deliver(self.db, self.api)
+            self.assertIsNone(self.last)
+            clock.now.return_value = datetime(2031, 1, 2, 7)
+            reminders.deliver(self.db, self.api)
             self.assertIn("Shopping list", self.last["text"])
             self.assertNotIn("Today", self.last["text"])
+
+    def test_feedback_opt_in_outcome_and_replay(self):
+        self.assertIn("feature is off", self.send("Idea Weekly prices"))
+        self.choose("feedback", "digest")
+        self.send("/menu")
+        self.tap("💡 Ideas & issues")
+        self.tap("＋ Issue")
+        self.assertIn("Robin", self.send("Why is it missing?", reply_to_message=self.last))
+        self.assertIn("Already on the list", self.send("Issue Why is it missing?"))
+        previous = self.last
+        self.tap("Start", user=2)
+        self.assertIn("In progress", self.last["text"])
+        self.last = previous
+        self.tap("✓ Resolve")
+        self.assertIn("has changed", self.last["text"])
+        self.tap("Resolve with a note", user=2)
+        self.assertIn("Outcome · Fixed", self.send("Fixed", user=2, reply_to_message=self.last))
+        self.assertIsNone(cards.digest(self.db))
+        self.assertIn("Nothing here", self.send("/ideas"))
+        self.tap("📁 Archive")
+        self.tap("#1 · Why is it missing?")
+        self.tap("↩ Reopen")
+        self.assertIn("New", self.last["text"])
+        self.choose("tasks")
+        self.tap("✓ Resolve")
+        self.assertIn("feature is off", self.last["text"])
+        self.choose("feedback")
+        self.assertIn("Why is it missing?", self.send("Ideas"))
 
     def test_first_foods_opt_in_shared_controls_and_replay(self):
         self.send("/features")
@@ -230,7 +266,7 @@ class FeatureTests(HouseholdTestCase):
         self.tap("Clear · Tried · Oats")
         self.assertEqual(feeding.load(self.db).tried, {})
         self.choose("tasks", "digest")
-        self.assertNotIn("Pear", cards.digest(self.db)[0])
+        self.assertIsNone(cards.digest(self.db))
         self.choose("feeding", "digest")
         self.assertIn("Pear (on hold)", cards.digest(self.db)[0])
         self.send("First foods")

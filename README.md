@@ -56,8 +56,11 @@ Want only a grocery list? Enter `2` at setup, or open **⚙ Features** from the 
 | 5 | Birthdays & gifts | On |
 | 6 | First foods | Off |
 | 7 | Morning digest | On |
+| 8 | Ideas & issues | Off |
 
 Enter numbers separated by commas, such as `1,2,7` for chores, shopping and a morning digest. Press Enter to keep the defaults. Existing households keep their original features when upgrading.
+
+Enable **Ideas & issues** to keep a shared inbox on your own host. Send `Idea Add prices` or `Issue Small buttons`, then open **Ideas** to start work or resolve an item with a note. You can reopen it from the archive. Elay never submits these records to the project.
 
 The first account in the setup list can change the selection for everyone with `/features`. Other members can see the saved selection. **Defaults** restores the original choices in the editor. Tap **Save** to apply or **Cancel** to discard. Keep at least one section besides the digest.
 
@@ -110,6 +113,10 @@ Joining the Telegram group alone does not enroll anyone. A membership mismatch p
 | `Birthday Alex 07.06` | Save June 7. Elay reminds you about gifts 14, 7 and 3 days ahead. `Gift 1 bought` keeps the birthday. |
 
 **All tasks** and **My tasks** group one-time tasks, daily reminders and rotating chores. The owner and deadline appear below each task. When every reminder on the page has the same time, Elay shows it once at the top. Match the task number to **Done** or **Assign** below the list.
+
+Elay mentions a person on assignment, handoff and due reminders. Shared tasks and list views stay quiet. A blank morning digest is skipped for the day. A single shopping item is enough for a digest.
+
+Use **Summary → Spending review**, `My spending` or `Last month` for household and payer views. All members can see these in the selected topic. Elay checks the same days in the previous three months and uses whole months for closed periods. It skips missing values. Suggestions require positive totals in two prior periods, purchases on different days, and an increase of at least 20% and 500 RUB over the median. Eligible categories are dining, groceries, leisure and gifts. After a new expense, configured 90% and 100% limit notices appear at most once per threshold and category each month.
 
 Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft belongs to its creator for 15 minutes. Everyone in the group can see everything in the topic. Use the actual item numbers in your chat. Enter task dates as YYYY-MM-DD and birthday and optional expense dates as day.month. The sample meal plan is fixed. Prices and spending are manual. Elay never pays, orders groceries or connects to a bank.
 

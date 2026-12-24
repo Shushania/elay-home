@@ -13,6 +13,38 @@ from tests.support import HouseholdTestCase
 
 
 class EnglishTest(HouseholdTestCase):
+    def mentions(self):
+        raw = self.last["text"].encode("utf-16-le")
+        return [
+            (e["url"], raw[2 * e["offset"] : 2 * (e["offset"] + e["length"])].decode("utf-16-le"))
+            for e in self.entities
+            if e["type"] == "text_link"
+        ]
+
+    def test_mentions_only_on_assignment_and_due_reminders(self):
+        self.household(["Robin", "Sam", "Jay"])
+        self.send("Task Sam today 09:00 🎈 Ask Jay")
+        self.assertEqual(self.mentions(), [("tg://user?id=2", "Sam")])
+        self.send("Task Sam today 09:00 Wash towels")
+        self.send("Task today 09:00 Look for Sam")
+        self.assertFalse(self.mentions())
+        self.send("Task Jay today 09:00 🌱 Water plants")
+        self.send("Tasks")
+        self.assertFalse(self.mentions())
+        self.assertFalse(
+            any(e["type"] == "text_link" for e in cards.digest(self.db)[1]["entities"])
+        )
+        now = datetime.now(ZONE).replace(hour=10)
+        reminders.notify_tasks(self.db, self.api, -1, 7, {"1", "2", "3"}, now)
+        self.assertEqual(self.mentions(), [("tg://user?id=2", "Sam"), ("tg://user?id=3", "Jay")])
+        self.tap("Assign #1")
+        self.tap("Jay")
+        self.assertEqual(self.method, "sendMessage")
+        self.assertEqual(self.mentions(), [("tg://user?id=3", "Jay")])
+        self.tap("Assign #1")
+        self.tap("Jay")
+        self.assertFalse(self.mentions())
+
     def household(self, labels):
         saved = cards.NAMES[:]
         self.addCleanup(cards.NAMES.__setitem__, slice(None), saved)
@@ -124,6 +156,7 @@ class EnglishTest(HouseholdTestCase):
         self.tap("Assign #1")
         self.tap("Next ›")
         self.tap("Moe")
+        self.assertEqual(self.mentions(), [("tg://user?id=10", "Moe")])
         self.assertIn("Collect parcel", self.send("My tasks", user=10))
         self.assertNotIn("Collect parcel", self.send("My tasks", user=2))
 
@@ -145,6 +178,7 @@ class EnglishTest(HouseholdTestCase):
         card = self.last
         self.tap("✓ Done #1")
         self.assertIn("Next turn · Sam", self.last["text"])
+        self.assertEqual(self.mentions(), [("tg://user?id=2", "Sam")])
         self.last = card
         self.tap("✓ Done #1")
         self.assertEqual(len(tasks.opened(self.db)), 1)
@@ -224,6 +258,38 @@ class EnglishTest(HouseholdTestCase):
             self.assertIn("Groceries · 350 RUB / 375 RUB · near limit", self.send("Summary"))
         self.send("Undo expense 1")
         self.assertNotIn("350", self.send("Summary"))
+
+    def test_spending_review_is_scoped_and_alerts_are_deduplicated(self):
+        with patch.dict(cards.LIMITS, {"Dining": 1000}):
+            self.assertIn("near limit", self.send("Expense cafe 900"))
+            self.assertNotIn("near limit", self.send("Expense cafe 25"))
+            self.assertIn("limit reached", self.send("Expense cafe 75"))
+            self.assertNotIn("limit reached", self.send("Expense cafe 100"))
+        with patch("elay_home.chat.cards.today", return_value=datetime(2034, 1, 15).date()):
+            for day, cents, payer in [
+                ("2033-10-10", 100000, "Robin"),
+                ("2033-11-02", 120000, "Robin"),
+                ("2033-12-20", 999999, "Robin"),
+                ("2034-01-01", 80000, "Robin"),
+                ("2034-01-07", 90000, "Robin"),
+                ("2034-01-05", 900000, "Sam"),
+            ]:
+                self.db.execute(
+                    "INSERT INTO expenses(day,cents,payer,category) VALUES(?,?,?,'Dining')",
+                    (day, cents, payer),
+                )
+            self.assertIn("up 600 RUB", self.send("My spending"))
+            self.tap("Sam")
+            self.assertIn("9,000 RUB", self.last["text"])
+            self.assertNotIn("1,700 RUB", self.last["text"])
+            self.tap("Household")
+            self.assertIn("10,700 RUB", self.last["text"])
+            self.tap("Last month")
+            self.assertIn("2033-12-31", self.last["text"])
+            storage.set_features(self.db, 1, ["shopping"])
+            self.tap("This month")
+            self.assertIn("feature is off", self.last["text"])
+            self.assertIn("feature is off", self.send("My spending"))
 
     def test_multiple_bills_and_independent_changes(self):
         command = "Expenses 415,25 electricity 560.50 water bill"
