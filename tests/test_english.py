@@ -170,6 +170,39 @@ class EnglishTest(HouseholdTestCase):
         self.send("Task today 29:72 test")
         self.assertFalse(tasks.opened(self.db))
 
+    def test_multiline_shopping_and_decimal_amounts(self):
+        body = "• Milk 1,5 l\n2. Pears, about 500 g\nBread, tea"
+        self.send("Buy\n" + body)
+        self.assertEqual(
+            {s for _, s, _ in shopping.entries(self.db)},
+            {"Milk 1,5 l", "Pears · about 500 g", "Bread", "tea"},
+        )
+        self.send("Bought\nMilk 1,5 l\nPears, about 500 g", user=2)
+        self.assertEqual({s for _, s, _ in shopping.entries(self.db)}, {"Bread", "tea"})
+
+    def test_shopping_review_is_bound_to_sender(self):
+        self.send("/menu")
+        self.tap("Add items")
+        answer = self.send("Bread\nJuice\nbread", reply_to_message=self.last)
+        self.assertIn("• Bread\n• Juice", answer)
+        self.assertFalse(shopping.entries(self.db))
+        old = self.last
+        self.tap("Save items", user=2)
+        self.assertFalse(shopping.entries(self.db))
+        self.last = old
+        self.tap("Edit list")
+        self.send("Rice\nOlives", reply_to_message=self.last)
+        edited = self.last
+        self.last = old
+        self.tap("Save items")
+        self.assertFalse(shopping.entries(self.db))
+        self.last = edited
+        self.tap("Save items")
+        self.assertEqual({s for _, s, _ in shopping.entries(self.db)}, {"Rice", "Olives"})
+        self.send("Buy milk, butter, jam, bread, eggs")
+        self.tap("Cancel")
+        self.assertEqual(len(shopping.entries(self.db)), 2)
+
     def test_shop_and_basket(self):
         self.send("Buy bread, apples")
         self.tap("✓ Bought #1 · bread", user=2)

@@ -113,6 +113,10 @@ Joining the Telegram group alone does not enroll anyone. A membership mismatch p
 
 Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft belongs to its creator for 15 minutes. Everyone in the group can see everything in the topic. Use the actual item numbers in your chat. Enter task dates as YYYY-MM-DD and birthday and optional expense dates as day.month. The sample meal plan is fixed. Prices and spending are manual. Elay never pays, orders groceries or connects to a bank.
 
+### Add groceries from a message
+
+Send `Buy bread, tea` or put each product on its own line after `Buy`. Decimal commas stay in amounts like `milk 1,5 l`. Elay attaches a weight such as `about 500 g` to the product before it on the same line. **Add items** shows a preview, as do messages with five or more items or more than 80 characters of shopping text. Tap **Edit list** to replace the draft or **Save items** to add it. Only the sender can approve their draft.
+
 ### Log several expenses at once
 
 Start with `Expense` or `Expenses`, or tap **Log expense** and reply to the prompt. Send up to ten entries. On one line, put each amount first. On separate lines you can also put the name first.

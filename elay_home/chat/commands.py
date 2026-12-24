@@ -21,7 +21,7 @@ from elay_home.chat.cards import (
     totals,
 )
 from elay_home.household import basket, expenses, gifts, tasks
-from elay_home.household.shopping import add_items, bought, bought_by_name
+from elay_home.household.shopping import add_items, bought, bought_by_name, split_items
 from elay_home.settings import DEFAULT_FEATURES, FEATURES, NAMES, ZONE
 from elay_home.storage import can_configure, enabled, get, set_features, today
 
@@ -181,7 +181,7 @@ def button(db, uid, code):
     if code in ("new", "buy", "expense"):
         hints = {
             "new": "Reply with the task and schedule, e.g. tomorrow 11:00 Water plants or me daily 09:00 Check mail.",
-            "buy": "Reply with the items, e.g. milk, bread.",
+            "buy": "Reply with one item per line or a short list, e.g. milk, bread.",
             "expense": "Reply with up to 10 expenses in RUB. Use one per line or send 250 cafe 600 taxi.",
         }
         return drafts.step(db, uid, {}, "input-" + code, hints[code])
@@ -218,6 +218,14 @@ def button(db, uid, code):
         stage = draft["stage"]
         if stage == "features":
             return edit_features(db, uid, draft, value)
+        if stage == "buy" and value in ("save", "edit"):
+            if "shopping" not in enabled(db):
+                return disabled()
+            drafts.discard(db, uid)
+            if value == "edit":
+                return button(db, uid, "buy")
+            add_items(db, draft["items"])
+            return shopping(db)
         if stage in ACTION_FEATURE and ACTION_FEATURE[stage] not in enabled(db):
             return disabled()
         if draft["stage"] == "cart":
@@ -254,6 +262,7 @@ def handle(db, msg):
         text = rest.strip() if cmd == "/do" else cmd
 
     uid = msg["from"]["id"]
+    via_add_items = False
     reply = msg.get("reply_to_message") or {}
     draft = drafts.load(db, uid)
     if (
@@ -271,9 +280,36 @@ def handle(db, msg):
             "input-expense": "Expense ",
             "input-food": "Food day ",
         }[draft["stage"]]
-        if draft["stage"] != "input-expense" or not EXPENSE_COMMAND.match(text):
+        via_add_items = draft["stage"] == "input-buy"
+        if via_add_items:
+            text = "Buy " + re.sub(r"^buy[:\s]+", "", text, flags=re.IGNORECASE)
+        elif draft["stage"] != "input-expense" or not EXPENSE_COMMAND.match(text):
             text = prefix + text
         drafts.discard(db, uid)
+    purchase = re.fullmatch(r"(buy|bought)[:\s]+([^?]+)", text, re.IGNORECASE)
+    if purchase:
+        if "shopping" not in enabled(db):
+            return disabled()
+        body = purchase[2].strip()
+        if len(body) > 400:
+            return card("Send up to 400 characters at a time. Nothing changed.")
+        if purchase[1].lower() == "bought":
+            bought_by_name(db, body)
+        else:
+            labels = split_items(body)
+            if not labels:
+                return card("Send at least one item.")
+            if via_add_items or len(labels) > 4 or len(body) > 80:
+                return drafts.step(
+                    db,
+                    uid,
+                    {"items": body},
+                    "buy",
+                    "Check your items before saving\n" + "\n".join(f"• {s}" for s in labels),
+                    [[("Save items", "save"), ("Edit list", "edit")]],
+                )
+            add_items(db, body)
+        return shopping(db)
     # Keep line breaks until expenses have been routed, including replies to Log expense.
     batch = EXPENSE_COMMAND.match(text)
     if batch:
@@ -322,15 +358,6 @@ def handle(db, msg):
             changed = expenses.cancel(db, i)
             return card("Expense removed." if changed else "No active expense with this number.")
         return finish(db, i, m[1] == "stop")
-    m = re.fullmatch(r"(buy|bought) ([^?]{1,400})", text, re.IGNORECASE)
-    if m:
-        if "shopping" not in active:
-            return disabled()
-        if m[1].lower() == "buy":
-            add_items(db, m[2])
-        else:
-            bought_by_name(db, m[2])
-        return shopping(db)
     b = re.fullmatch(r"birthday ([^?]{1,60}) ([0-9]{1,2})\.([0-9]{1,2})", text, re.IGNORECASE)
     if b:
         if "birthdays" not in active:
