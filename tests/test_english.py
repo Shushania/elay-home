@@ -21,7 +21,7 @@ class EnglishTest(HouseholdTestCase):
             if e["type"] == "text_link"
         ]
 
-    def test_mentions_only_on_assignment_and_due_reminders(self):
+    def test_mentions_on_assignment_list_and_due_reminders(self):
         self.household(["Robin", "Sam", "Jay"])
         self.send("Task Sam today 09:00 🎈 Ask Jay")
         self.assertEqual(self.mentions(), [("tg://user?id=2", "Sam")])
@@ -30,7 +30,7 @@ class EnglishTest(HouseholdTestCase):
         self.assertFalse(self.mentions())
         self.send("Task Jay today 09:00 🌱 Water plants")
         self.send("Tasks")
-        self.assertFalse(self.mentions())
+        self.assertEqual(self.mentions(), [("tg://user?id=2", "Sam"), ("tg://user?id=3", "Jay")])
         self.assertFalse(
             any(e["type"] == "text_link" for e in cards.digest(self.db)[1]["entities"])
         )
@@ -113,6 +113,7 @@ class EnglishTest(HouseholdTestCase):
         return [
             raw[e["offset"] * 2 : (e["offset"] + e["length"]) * 2].decode("utf-16-le")
             for e in options["entities"]
+            if e["type"] == "bold"
         ]
 
     def test_agenda_keeps_first_eight_by_time_and_buttons_by_id(self):
@@ -239,7 +240,10 @@ class EnglishTest(HouseholdTestCase):
 
     def test_shop_and_basket(self):
         self.send("Buy bread, apples")
-        self.tap("✓ Bought #1 · bread", user=2)
+        self.tap("✅ apples", user=2)
+        self.assertEqual(self.method, "editMessageText")
+        self.assertEqual(len(shopping.entries(self.db)), 2)
+        self.tap("Bought · 1", user=2)
         self.assertNotIn("bread", self.last["text"])
         self.send("Basket")
         self.tap("Mon")
@@ -248,6 +252,45 @@ class EnglishTest(HouseholdTestCase):
         self.assertIn("rice", self.send("Shopping list") + cards.shopping(self.db, 2)[0])
         self.assertNotRegex(self.send("Basket"), "[\u0400-\u04ff]")
         self.assertTrue(len(shopping.entries(self.db)) > 1)
+
+    def test_checkout_snapshot_undo_and_feature_switch(self):
+        for i in range(10):
+            shopping.add_items(self.db, f"Product {i}")
+        self.send("Shopping list")
+        original = self.last
+        self.tap("✅ Product 9")
+        self.tap("Next ›")
+        self.tap("✅ Product 1")
+        current = self.last
+        self.last = original
+        self.tap("Bought all · 10")
+        self.assertEqual(len(shopping.entries(self.db)), 10)
+        self.last = current
+        self.tap("Bought · 8", user=2)
+        self.assertEqual(len(shopping.entries(self.db)), 10)
+        shopping.add_items(self.db, "Tea")
+        self.tap("Bought · 8")
+        receipt = self.last
+        self.assertEqual(
+            {s for _, s, _ in shopping.entries(self.db)}, {"Tea", "Product 1", "Product 9"}
+        )
+        shopping.add_items(self.db, "Product 0")
+        self.tap("↩ Undo purchase")
+        self.assertEqual(len(shopping.entries(self.db)), 11)
+        self.last = receipt
+        self.tap("↩ Undo purchase")
+        self.assertEqual(len(shopping.entries(self.db)), 11)
+        self.send("Shopping list")
+        self.tap("Clear selection")
+        self.tap("⬜ Tea")
+        current = self.last
+        storage.set_features(self.db, 1, ["tasks"])
+        self.tap("Bought · 1")
+        self.assertIn("feature is off", self.last["text"])
+        storage.set_features(self.db, 1, ["shopping"])
+        self.last = current
+        self.tap("Bought · 1")
+        self.assertEqual(len(shopping.entries(self.db)), 11)
 
     def test_budget_and_duplicate_update(self):
         self.send("Expense cafe 350", message_id=14)

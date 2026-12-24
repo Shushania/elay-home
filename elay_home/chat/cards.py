@@ -9,6 +9,7 @@ from elay_home.household import (
     expenses,
     feeding,
     gifts,
+    shopping_batch,
     spending_history,
     tasks,
 )
@@ -180,6 +181,7 @@ def mention_owners(db, response, positions):
 
 
 def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None, announce=False):
+    announce = announce or (selected is None and view in ("tasks", "mine"))
     day = day or today()
     agenda = view in ("today", "remind")
     rows = tasks.opened(db) if selected is None else selected
@@ -281,16 +283,59 @@ def digest(db):
     return None
 
 
-def shopping(db, number=1):
-    rows, nav = page(entries(db), number, "shopping")
-    lines = ["Shopping list"] + [f"#{i} · {item}" for i, item, _ in rows]
-    if not rows:
-        lines.append("Your list is empty.")
-    buttons = [[(f"✓ Bought #{i} · {item[:28]}", f"bought:{i}")] for i, item, _ in rows]
+def shopping(db, number=1, *, uid=None, code=None):
+    view = shopping_batch.apply(db, uid, code) if code else shopping_batch.start(db, number)
+    if isinstance(view, str):
+        return (
+            "Another member is editing this selection. Open your own shopping list."
+            if view == "busy"
+            else "This button expired. Open your shopping list again."
+        )
     actions = [("Add items", "buy")]
     if "meals" in enabled(db):
         actions.append(("Grocery basket", "basket"))
-    return card("\n".join(lines), buttons + nav + [actions])
+    total = len(view.items)
+    if view.bought:
+        lines = [f"✓ Bought · {view.bought}"]
+        if total:
+            lines.append(f"Still needed · {total}")
+            lines.extend("• " + s[:150] for _, s, _ in view.items[:8])
+            if total > 8:
+                lines.append(f"{total - 8} more")
+        else:
+            lines.append("Your list is empty.")
+        return card(
+            "\n".join(lines),
+            [[("↩ Undo purchase", f"pick:{view.key}:1:undo")], [("Shopping list", "shopping")]],
+        )
+    if not total:
+        return card("Shopping list\nYour list is empty.", [actions])
+    pages = (total + 7) // 8
+    current = max(1, min(pages, view.page))
+    prefix = f"pick:{view.key}:{current}:"
+    subset, nav = page(view.items, current, f"pick:{view.key}")
+    nav = [[(name, action + ":page") for name, action in row] for row in nav]
+    chosen = sum(row[2] for row in view.items)
+    lines = [f"Shopping list · {total}" + (f" · page {current}/{pages}" if pages > 1 else "")]
+    if view.restored:
+        lines.append(
+            f"↩ Restored · {view.restored}" if view.restored > 0 else "Already on your list."
+        )
+    lines.append(" · ".join(label[:145] for _, label, _ in subset))
+    lines.append(f"\nSelected {chosen} of {total}" + (" across all pages." if pages > 1 else "."))
+    lines.append("Uncheck anything you didn't buy." if chosen else "Select what you bought.")
+    buttons = []
+    for i, label, checked in subset:
+        name = label if len(label) <= 34 else label[:33] + "…"
+        buttons.append([(("✅ " if checked else "⬜ ") + name, prefix + f"i{i}")])
+    buttons.extend(nav)
+    if chosen:
+        label = "Bought all" if chosen == total else "Bought"
+        buttons.append([(f"{label} · {chosen}", prefix + "save")])
+    toggles = [("Select all", prefix + "all")] if chosen < total else []
+    if chosen:
+        toggles.append(("Clear selection", prefix + "none"))
+    return card("\n".join(lines), buttons + [toggles, actions])
 
 
 def totals(db, number=1, details=False):

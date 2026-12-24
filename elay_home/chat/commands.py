@@ -32,7 +32,7 @@ ACTION_FEATURE = {
     action: section
     for section, actions in {
         "tasks": ("tasks", "mine", "new", "assign", "done"),
-        "shopping": ("shopping", "buy", "bought"),
+        "shopping": ("shopping", "buy", "bought", "pick"),
         "meals": ("meals", "basket", "cart"),
         "expenses": ("expenses", "summary", "expense", "category", "history"),
         "birthdays": ("birthdays",),
@@ -176,6 +176,8 @@ def button(db, uid, code):
         return feedback_ui.button(db, uid, code)
     if action == "history":
         return spending_review(db, code)
+    if action == "pick":
+        return shopping(db, uid=uid, code=code)
     nav = re.fullmatch(r"(tasks|mine|shopping|expenses|summary)(?::([0-9]+))?", code)
     if nav:
         view = nav[1]

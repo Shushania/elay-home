@@ -30,6 +30,7 @@
 !/elay_home/household/feeding.py
 !/elay_home/household/gifts.py
 !/elay_home/household/shopping.py
+!/elay_home/household/shopping_batch.py
 !/elay_home/household/spending_history.py
 !/elay_home/household/tasks.py
 !/elay_home/settings.py
@@ -40,6 +41,7 @@
 !/elay_home/telegram/access.py
 !/elay_home/telegram/api.py
 !/elay_home/telegram/dispatch.py
+!/elay_home/telegram/mentions.py
 !/elay_home/telegram/reminders.py
 !/examples/
 !/examples/scenarios.json

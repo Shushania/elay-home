@@ -44,7 +44,7 @@ def display(api, q, card):
     chat = m["chat"]["id"]
     # An edit of an old draft won't notify a newly assigned member.
     mention = any(e["type"] == "text_link" for e in options.get("entities", ()))
-    if not mention and q["data"].startswith(("w:", "c:")):
+    if not mention and q["data"].startswith(("w:", "c:", "pick:")):
         try:
             sent = api(
                 "editMessageText",

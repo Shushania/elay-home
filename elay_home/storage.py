@@ -36,6 +36,13 @@ def set_features(db, uid, selected):
     if set(keys) != enabled(db):
         # Invalidate pending input, assignments and carts, including those from other users.
         db.execute("DELETE FROM state WHERE key LIKE 'draft:%'")
+        if (
+            "shopping" not in keys
+            and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shopping_picks'"
+            ).fetchone()
+        ):
+            db.execute("DELETE FROM shopping_picks")
         put(db, "features", json.dumps(keys))
 
 

@@ -4,6 +4,7 @@ from elay_home.chat import commands, drafts
 from elay_home.storage import get, put
 from elay_home.telegram import access, reminders
 from elay_home.telegram.api import acknowledge, display
+from elay_home.telegram.mentions import with_usernames
 
 
 def process(db, api, update):
@@ -41,6 +42,7 @@ def process(db, api, update):
 
 
 def tick(db, api):
+    api = with_usernames(api)
     batch = api(
         "getUpdates",
         offset=int(get(db, "offset", "0")),

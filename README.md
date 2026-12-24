@@ -114,7 +114,9 @@ Joining the Telegram group alone does not enroll anyone. A membership mismatch p
 
 **All tasks** and **My tasks** group one-time tasks, daily reminders and rotating chores. The owner and deadline appear below each task. When every reminder on the page has the same time, Elay shows it once at the top. Match the task number to **Done** or **Assign** below the list.
 
-Elay mentions a person on assignment, handoff and due reminders. Shared tasks and list views stay quiet. A blank morning digest is skipped for the day. A single shopping item is enough for a digest.
+Elay mentions each assigned person once per task list, assignment, handoff or reminder using their current Telegram handle when available. Shared tasks stay quiet. A blank morning digest is skipped for the day. A single shopping item is enough for a digest.
+
+**Shopping list** starts with every item selected across all pages. Uncheck anything you missed, then tap **Bought**. **Clear selection** is useful when you only bought one item. The first person to change a selection controls that card. Anyone else can open a fresh list. New additions stay open. The shopper can undo their purchase for 30 minutes. Older single-item buttons continue to work.
 
 Use **Summary → Spending review**, `My spending` or `Last month` for household and payer views. All members can see these in the selected topic. Elay checks the same days in the previous three months and uses whole months for closed periods. It skips missing values. Suggestions require positive totals in two prior periods, purchases on different days, and an increase of at least 20% and 500 RUB over the median. Eligible categories are dining, groceries, leisure and gifts. After a new expense, configured 90% and 100% limit notices appear at most once per threshold and category each month.
 
