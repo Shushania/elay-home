@@ -112,7 +112,7 @@ Joining the Telegram group alone does not enroll anyone. A membership mismatch p
 | `Expenses 250 cafe 600 taxi` | Save two separate entries and see their combined total. Edit either category independently. |
 | `Birthday Alex 07.06` | Save June 7. Elay reminds you about gifts 14, 7 and 3 days ahead. `Gift 1 bought` keeps the birthday. |
 
-**All tasks** and **My tasks** group one-time tasks, daily reminders and rotating chores. The owner and deadline appear below each task. When every reminder on the page has the same time, Elay shows it once at the top. Match the task number to **Done** or **Assign** below the list.
+Task lists and reminders group chores by person, with **Shared** at the end. Dates and repeat schedules appear under each task. When every reminder on the page has the same time, Elay shows it once at the top. The **Done** and **Assign** buttons follow the list in order and use the same task numbers.
 
 Elay mentions each assigned person once per task list, assignment, handoff or reminder using their current Telegram handle when available. Shared tasks stay quiet. A blank morning digest is skipped for the day. A single shopping item is enough for a digest.
 

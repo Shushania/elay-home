@@ -114,22 +114,14 @@ def _past_due(row, day):
     return bool(deadline and deadline < str(day))
 
 
-def _section(row, day, agenda, common_time):
-    if _past_due(row, day):
-        return "⚠️ Past due · reminders ended"
-    if agenda:
-        return "" if common_time else "🕒 " + row[4]
-    if row[2] == tasks.ROTATE:
-        return "🔄 Taking turns"
-    if not row[2]:
-        return "📅 One-time tasks"
-    return "⏳ Daily with a deadline" if row[6] else "🔁 Daily until done"
-
-
 def _task_details(row, day, agenda, common_time):
-    i, _, daily, start, clock, _, end, owner = row
-    details = [f"#{i}", tasks.owners()[owner]]
-    if agenda:
+    _, _, daily, start, clock, _, end, _ = row
+    details = []
+    if _past_due(row, day):
+        details.append("⚠️ Past due · reminders ended")
+    elif not common_time:
+        details.append(clock)
+    if daily:
         details.append(TASK_MODES[daily])
     if not daily and (not agenda or start != str(day)):
         details.append(_date_label(start, day))
@@ -137,9 +129,7 @@ def _task_details(row, day, agenda, common_time):
         details.append("from " + _date_label(start, day))
     if end:
         details.append("last day" if end == str(day) else "through " + _date_label(end, day))
-    if not common_time and not agenda and not _past_due(row, day):
-        details.append(clock)
-    return "   " + " · ".join(details)
+    return " · ".join(details)
 
 
 def _bold_headings(lines, headings):
@@ -210,8 +200,8 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None, annou
     def buttons_for(i):
         return [(f"✓ Done #{i}", f"done:{i}"), (f"Assign #{i}", f"assign:{i}")]
 
-    # Keep a single open task compact, including the receipt after creation.
-    if total == 1 and not agenda and not _past_due(rows[0], day):
+    # Keep a receipt compact. Lists always use the same person-first layout.
+    if selected is not None and total == 1 and not agenda and not _past_due(rows[0], day):
         i, label, daily, start, clock, _, end, owner = rows[0]
         mode = TASK_MODES[daily] if daily else _date_label(start, day)
         if end:
@@ -227,22 +217,26 @@ def task_list(db, uid, view="tasks", number=1, selected=None, *, day=None, annou
         lines.append("🔔 Reminders at " + times.pop())
     groups = {}
     for row in rows:
-        section = _section(row, day, agenda, common_time)
-        groups.setdefault(section, []).append(row)
+        groups.setdefault(row[7], []).append(row)
     buttons = []
     positions = []
-    for section, items in groups.items():
+    # Pick the most urgent page first, then render the household in its configured order.
+    for owner, name in tasks.owners().items():
+        if owner not in groups:
+            continue
         lines.append("")
-        if section:
-            headings.add(len(lines))
-            lines.append(section)
-        for row in items:
+        headings.add(len(lines))
+        prefix = "🤝 " if owner == "all" else "👤 "
+        if owner != "all" and (view == "remind" or announce):
+            start = sum(len(line) + 1 for line in lines) + len(prefix)
+            positions.append((owner, start))
+        lines.append(prefix + name)
+        for row in groups[owner]:
             i, label = row[:2]
-            lines.append("• " + label)
-            if view == "remind" or announce:
-                start = sum(len(line) + 1 for line in lines) + len(f"   #{i} · ")
-                positions.append((row[7], start))
-            lines.append(_task_details(row, day, agenda, common_time))
+            lines.append(f"• #{i} · {label}")
+            details = _task_details(row, day, agenda, common_time)
+            if details:
+                lines.append("   " + details)
             buttons.append(buttons_for(i))
     if not rows:
         lines.append("Nothing pending.")

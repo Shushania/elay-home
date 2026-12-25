@@ -80,14 +80,16 @@ class EnglishTest(HouseholdTestCase):
         self.send("Rotate 09:00 Wash towels")
         body = self.send("Tasks")
         self.assertEqual(body.count("09:00"), 1)
-        self.assertIn("• Pick up parcel\n   #3 · Shared", body)
-        self.assertIn("• Pick up parcel\n   #2 · Jay ·", body)
-        self.assertIn("• 🎈 **Party** <&> #99\n   #4 · Robin", body)
-        self.assertLess(body.index("#3 ·"), body.index("#2 ·"))
+        self.assertIn("🤝 Shared\n• #3 · Pick up parcel", body)
+        self.assertIn("👤 Jay\n• #2 · Pick up parcel\n   Daily · through", body)
+        self.assertIn("👤 Robin\n• #4 · 🎈 **Party** <&> #99", body)
+        self.assertEqual(body.count("Robin"), 1)
+        self.assertIn("• #5 · Wash towels\n   Taking turns", body)
+        self.assertLess(body.index("#2 ·"), body.index("#3 ·"))
         keys = self.last["reply_markup"]["inline_keyboard"]
         self.assertEqual(
             [r[0]["callback_data"] for r in keys[:5]],
-            ["done:3", "done:4", "done:2", "done:1", "done:5"],
+            ["done:4", "done:5", "done:1", "done:2", "done:3"],
         )
         text, options = cards.task_list(self.db, 1)
         self.assertEqual(text, body)
@@ -95,15 +97,15 @@ class EnglishTest(HouseholdTestCase):
             self.headings(text, options),
             [
                 "Tasks · 5",
-                "📅 One-time tasks",
-                "⏳ Daily with a deadline",
-                "🔁 Daily until done",
-                "🔄 Taking turns",
+                "👤 Robin",
+                "👤 Sam",
+                "👤 Jay",
+                "🤝 Shared",
             ],
         )
         self.tap("Assign #3")
         self.tap("Sam")
-        self.assertIn("#3 · Sam", self.send("My tasks", user=2))
+        self.assertIn("👤 Sam\n• #3 · Pick up parcel", self.send("My tasks", user=2))
         self.tap("✓ Done #3", user=2)
         self.assertEqual({r[0] for r in tasks.opened(self.db)}, {1, 2, 4, 5})
 
@@ -122,7 +124,7 @@ class EnglishTest(HouseholdTestCase):
             tasks.save(self.db, f"Chore {i}", 1, day, "17:00", None, "1")
         tasks.save(self.db, "Collect parcel", 0, day, "11:30", None, "1")
         body = self.send("My tasks")
-        self.assertIn("#9 · Robin", body)
+        self.assertIn("👤 Robin\n• #9 · Collect parcel", body)
         self.assertNotIn("Chore 7", body)
         self.tap("Next ›")
         self.assertIn("Chore 7", self.last["text"])
@@ -130,8 +132,9 @@ class EnglishTest(HouseholdTestCase):
         self.tap("‹ Back")
         self.assertEqual(self.last["text"], body)
         text, options = cards.digest(self.db)
-        self.assertEqual(self.headings(text, options)[1:], ["🕒 11:30", "🕒 17:00"])
-        self.assertEqual(text.count("17:00"), 1)
+        self.assertEqual(self.headings(text, options)[1:], ["👤 Robin"])
+        self.assertIn("#9 · Collect parcel\n   11:30", text)
+        self.assertEqual(text.count("17:00 · Daily"), 7)
         self.assertIn("See All tasks for more.", text)
         keys = options["reply_markup"]["inline_keyboard"]
         self.assertEqual(keys[0][0]["callback_data"], "done:9")
