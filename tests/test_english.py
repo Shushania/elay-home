@@ -73,8 +73,11 @@ class EnglishTest(HouseholdTestCase):
     def test_grouped_tasks_preserve_actions_and_literal_titles(self):
         self.household(["Robin", "Sam", "Jay"])
         limit = storage.today() + timedelta(days=4)
-        self.send("Task Sam daily 09:00 Water plants")
-        self.send(f"Task Jay daily 09:00 Pick up parcel until {limit}")
+        # Keep the first reminder today, even when the suite runs after 09:00.
+        with patch("elay_home.chat.commands.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.now(ZONE).replace(hour=8)
+            self.send("Task Sam daily 09:00 Water plants")
+            self.send(f"Task Jay daily 09:00 Pick up parcel until {limit}")
         self.send("Task tomorrow 09:00 Pick up parcel")
         self.send("Task Robin tomorrow 09:00 🎈 **Party** <&> #99")
         self.send("Rotate 09:00 Wash towels")
