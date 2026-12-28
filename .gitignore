@@ -9,6 +9,7 @@
 !/docs/elay-home.service
 !/docs/elay.png
 !/docs/maintainers.md
+!/docs/packwise.md
 !/docs/preview.png
 !/docs/setup.png
 !/elay_home/
@@ -21,6 +22,7 @@
 !/elay_home/chat/drafts.py
 !/elay_home/chat/feedback_ui.py
 !/elay_home/chat/first_foods.py
+!/elay_home/chat/prices.py
 !/elay_home/demo.py
 !/elay_home/household/
 !/elay_home/household/__init__.py
@@ -56,4 +58,5 @@
 !/tests/test_english.py
 !/tests/test_features.py
 !/tests/test_home.py
+!/tests/test_prices.py
 !/tests/test_setup.py

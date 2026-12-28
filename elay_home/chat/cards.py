@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from elay_home.chat import drafts
+from elay_home.chat import drafts, prices
 from elay_home.chat.drafts import markup
 from elay_home.household import (
     basket,
@@ -57,6 +57,8 @@ def home(db, uid, notice=""):
 def help_card(db):
     selected = enabled(db)
     sections = [v for k, v in HELP.items() if k in selected]
+    if "shopping" in selected and prices.configured():
+        sections.append("/price eggs 20 pcs · Compare prices with Packwise")
     return card(
         "\n\n".join(
             ["Elay · Try one message at a time", *sections, "/features · Household settings"]

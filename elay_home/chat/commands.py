@@ -3,7 +3,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from elay_home.chat import drafts, feedback_ui, first_foods
+from elay_home.chat import drafts, feedback_ui, first_foods, prices
 from elay_home.chat.cards import (
     CATEGORIES,
     DAYS,
@@ -275,10 +275,15 @@ def handle(db, msg):
     if not text or len(text) > 2500:
         return "Send 1 to 2500 characters.", {}
     if text.startswith("/"):
-        head, _, rest = text.partition(" ")
+        head, *args = text.split(maxsplit=1)
+        rest = args[0] if args else ""
         cmd, _, tag = head.lower().partition("@")
         if tag and tag != get(db, "botname"):
             return None
+        if cmd == "/price":
+            if "shopping" not in enabled(db):
+                return disabled()
+            return card(prices.ask(rest.strip()))
         if cmd in ("/idea", "/ideas"):
             text = "Idea " + rest.strip() if rest.strip() else "Ideas"
         else:

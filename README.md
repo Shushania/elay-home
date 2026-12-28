@@ -60,6 +60,8 @@ Want only a grocery list? Enter `2` at setup, or open **⚙ Features** from the 
 
 Enter numbers separated by commas, such as `1,2,7` for chores, shopping and a morning digest. Press Enter to keep the defaults. Existing households keep their original features when upgrading.
 
+**Compare grocery prices with delivery.** The optional [Packwise project](https://github.com/Shushania/packwise-prices) adds `/price` when Shopping list is enabled. Try two fictional stores offline or connect an authorized local price export. [Connect Packwise in Elay Home](docs/packwise.md).
+
 Enable **Ideas & issues** to keep a shared inbox on your own host. Send `Idea Add prices` or `Issue Small buttons`, then open **Ideas** to start work or resolve an item with a note. You can reopen it from the archive. Elay never submits these records to the project.
 
 The first account in the setup list can change the selection for everyone with `/features`. Other members can see the saved selection. **Defaults** restores the original choices in the editor. Tap **Save** to apply or **Cancel** to discard. Keep at least one section besides the digest.
@@ -125,6 +127,8 @@ Use **Reply** on a prompt for the new task, shopping or expense buttons. A draft
 ### Add groceries from a message
 
 Send `Buy bread, tea` or put each product on its own line after `Buy`. Decimal commas stay in amounts like `milk 1,5 l`. Elay attaches a weight such as `about 500 g` to the product before it on the same line. **Add items** shows a preview, as do messages with five or more items or more than 80 characters of shopping text. Tap **Edit list** to replace the draft or **Save items** to add it. Only the sender can approve their draft.
+
+With [Packwise connected](docs/packwise.md), send `/price eggs 20 pcs, chicken 2 kg` to compare a single delivery with a split order. Only the text after `/price` goes to the local helper. Your saved shopping list stays unchanged.
 
 ### Log several expenses at once
 

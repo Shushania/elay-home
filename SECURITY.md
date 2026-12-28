@@ -12,6 +12,7 @@ Elay Home assumes one trusted host, a trusted household and a new private Telegr
 - The process reads the bot token from `~/secrets.env`. Prefer a dedicated local user whose secrets file contains only this bot's entry. Protect the file with mode 600 and the data directory with mode 700. Anyone with the token can operate the bot. Revoke a leaked token in [BotFather](https://t.me/BotFather), replace it in the private file and restart.
 - Files in `~/.elay-home/` include `settings.json` and `home.sqlite`. They contain Telegram IDs, names, time zone, spending limits, item text, records, reminders and temporary drafts. Completed and cancelled records can remain in SQLite. There is no built-in encryption or cloud backup. Protect the host, use disk encryption and keep backups private. Only copy the database after stopping the process.
 - Avoid real medical information, credentials, bank documents and details about children. Never post raw logs, secrets, screenshots of your household, settings or databases with bug reports.
+- [Packwise](docs/packwise.md) is optional. Enabling it allows a separate local Python checkout to run under the same OS account on explicit `/price` commands. Only use reviewed code and trusted exports. The helper receives the query on stdin with an empty inherited environment. OS file permissions still apply. The result and any product links are visible to the shared topic.
 
 ## Reporting problems
 
