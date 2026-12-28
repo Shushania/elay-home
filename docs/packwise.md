@@ -1,13 +1,13 @@
 # Compare grocery prices with Packwise
 
-[Packwise](https://github.com/Shushania/packwise-prices) is a separate project. Elay Home works without it. The optional helper compares two stores, including minimum orders, delivery thresholds and fees. The included catalogue has fictional prices. Real store data requires an authorized operator export. Replies are in Russian and the demo accepts English aliases.
+[Packwise](https://github.com/Shushania/Packwise) is a separate project. Elay Home works without it. The optional helper compares two stores, including minimum orders, delivery thresholds and fees. The included catalogue has fictional prices. Real store data requires an authorized operator export. Replies are in Russian and the demo accepts English aliases.
 
 ## Try it without Telegram
 
 From the parent directory of your existing `elay-home` checkout, clone the second project next to it. Inspect the checkout before enabling it. Both projects use Python 3.10+.
 
 ```sh
-git clone https://github.com/Shushania/packwise-prices.git
+git clone https://github.com/Shushania/Packwise.git packwise-prices
 cd packwise-prices
 python3 -B -m unittest -q
 python3 -B -m packwise --demo ask
@@ -25,7 +25,7 @@ Look for **ДЕМО**, a delivered total of **1,731 RUB** across two stores and 
 
 ## Enable it on a paired host
 
-1. Review the [security notes](../SECURITY.md) and the [Packwise catalogue format](https://github.com/Shushania/packwise-prices/blob/main/CONTRIBUTING.md#catalogue). Protect the checkout against changes by other accounts. This is executable Python code running as the same OS user.
+1. Review the [security notes](../SECURITY.md) and the [Packwise catalogue format](https://github.com/Shushania/Packwise/blob/main/CONTRIBUTING.md#catalogue). Protect the checkout against changes by other accounts. This is executable Python code running as the same OS user.
 2. Keep the approved price file outside both checkouts. Use one delivery zone, standard prices and verified tariffs. Update the file atomically before expiry. Validate it from the Packwise directory with `python3 -m packwise --catalog /absolute/path/prices.json check`.
 3. Stop the previous Elay process. In your Elay directory, set two non-secret options for the launcher. Replace the sample paths with absolute paths on the host.
 
@@ -33,7 +33,7 @@ Look for **ДЕМО**, a delivered total of **1,731 RUB** across two stores and 
 ELAY_PACKWISE_DIR=/opt/packwise-prices ELAY_PACKWISE_CATALOG=/opt/prices/latest.json sh start.sh
 ```
 
-For systemd set the same two variables in the service environment and restart the existing service. For a labelled demo use `demo` as the catalogue value. Neither option changes household settings. No additional poller or Packwise bot token is required for this integration. The [standalone bot](https://github.com/Shushania/packwise-prices#run-a-separate-telegram-bot) uses its own Telegram identity.
+For systemd set the same two variables in the service environment and restart the existing service. For a labelled demo use `demo` as the catalogue value. Neither option changes household settings. No additional poller or Packwise bot token is required for this integration. The [standalone bot](https://github.com/Shushania/Packwise#run-a-separate-telegram-bot) uses its own Telegram identity.
 
 ## What crosses the boundary?
 

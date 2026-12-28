@@ -60,7 +60,7 @@ Want only a grocery list? Enter `2` at setup, or open **⚙ Features** from the 
 
 Enter numbers separated by commas, such as `1,2,7` for chores, shopping and a morning digest. Press Enter to keep the defaults. Existing households keep their original features when upgrading.
 
-**Compare grocery prices with delivery.** The optional [Packwise project](https://github.com/Shushania/packwise-prices) adds `/price` when Shopping list is enabled. Try two fictional stores offline or connect an authorized local price export. [Connect Packwise in Elay Home](docs/packwise.md).
+**Compare grocery prices with delivery.** The optional [Packwise project](https://github.com/Shushania/Packwise) adds `/price` when Shopping list is enabled. Try two fictional stores offline or connect an authorized local price export. [Connect Packwise in Elay Home](docs/packwise.md).
 
 Enable **Ideas & issues** to keep a shared inbox on your own host. Send `Idea Add prices` or `Issue Small buttons`, then open **Ideas** to start work or resolve an item with a note. You can reopen it from the archive. Elay never submits these records to the project.
 
